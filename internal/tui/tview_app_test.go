@@ -372,7 +372,7 @@ func TestTViewDispatchWorkspace(t *testing.T) {
 					{Name: "Catalog", Entities: []application.EntitySummary{{Name: "Product"}}},
 					{Name: "Ordering", HasConnectionString: true,
 						ValueObjects: []application.ValueObjectSummary{{Name: "Money", Type: "decimal"}},
-						Entities: []application.EntitySummary{{Name: "Order", Fields: []application.FieldSummary{{Name: "Number", Type: "string"}, {Name: "Total", Type: "Money"}}}}},
+						Entities:     []application.EntitySummary{{Name: "Product", Fields: []application.FieldSummary{{Name: "Number", Type: "string"}, {Name: "Total", Type: "Money"}}}}},
 				},
 			}, Files: []application.PlannedFile{{Path: "preview-only.cs", Action: "create"}}}
 			var saves []application.FieldSettings
@@ -417,27 +417,67 @@ func TestTViewDispatchWorkspace(t *testing.T) {
 				t.Fatalf("no clickable %q in workspace", want)
 				return 0, 0
 			}
-			assertText("Solution tree", "Properties", "Catalog / Product", "Mode: Enterprise", "Connection: not configured")
-			x, y := find("└ Order")
-			send(tviewClick(x, y)...)
-			assertText("Ordering / Order", "Connection: configured", "Number: string (scalar)", "Total: Money (value object)", "Money: decimal (reusable)")
+			assertText("Solution tree", "Properties", "Catalog / Product", "Mode: Enterprise", "Connection: not configured", "No draft", "Plan current")
+			xMode, yMode := find("Mode: Enterprise")
+			if yMode != 0 || xMode+len("Mode: Enterprise") != size[0]-1 {
+				t.Errorf("mode is not right aligned: %d,%d", xMode, yMode)
+			}
+			_, first := find("Overview")
+			for _, route := range []string{"Project", "Services", "Entities", "Values", "Relations", "Preview", "Generate", "Result"} {
+				if _, y := find(route); y != first {
+					t.Errorf("route %s does not share the Overview row", route)
+				}
+			}
+			send(tviewKey(tcell.KeyRight))
+			assertText("Target Framework:")
+			send(tviewKey(tcell.KeyLeft))
+			x, y := find("▾ Ordering")
+			send(tviewClick(x+3, y+1)...)
+			assertText("Ordering / Product", "Connection: configured", "Number", "string", "scalar", "Total", "value object", "decimal", "reusable")
+			column, _ := find("Class")
+			for _, classification := range []string{"scalar", "value object", "reusable"} {
+				if x, _ := find(classification); x != column {
+					t.Errorf("classification %s is not aligned with Class", classification)
+				}
+			}
+			if strings.Contains(contents(), "Required") {
+				t.Error("properties show an unsupported Required column")
+			}
 			if strings.Contains(contents(), "preview-only.cs") || len(saves) != 0 {
 				t.Fatal("single selection exposed files or saved a draft")
 			}
-			send(tviewRune('f'), tviewRune('a'), tviewKey(tcell.KeyEscape))
-			assertText("Ordering / Order", "Total: Money (value object)")
+			x, y = find("Edit fields")
+			send(tviewClick(x, y)...)
+			if ui.editOpen || len(saves) != 0 {
+				t.Fatal("single action click opened or saved an editor")
+			}
+			send(tviewClick(x, y)...)
+			if !ui.editOpen {
+				t.Fatal("double-click did not open the selected fields editor")
+			}
+			assertText("Editor open")
+			send(tviewRune('a'), tviewKey(tcell.KeyEscape))
+			assertText("Ordering / Product", "Total", "value object")
 			if len(saves) != 0 {
 				t.Fatal("Escape saved the fields draft")
 			}
-			send(tviewRune('f'), tviewRune('a'), tviewKey(tcell.KeyCtrlS), tviewKey(tcell.KeyEscape))
-			if len(saves) != 1 || saves[0].ServiceName != "Ordering" || saves[0].EntityName != "Order" || len(saves[0].Fields) != 3 {
+			send(tviewKey(tcell.KeyEnter), tviewRune('a'))
+			footer := ui.modalFocus[len(ui.modalFocus)-1].(*tview.Form)
+			add := footer.GetButton(0)
+			x, y, _, _ = add.GetRect()
+			send(tviewClick(x+1, y)...)
+			if ui.app.GetFocus() != add || len(saves) != 0 {
+				t.Fatal("single Add click did not only focus the button")
+			}
+			send(tviewKey(tcell.KeyCtrlS), tviewKey(tcell.KeyEscape))
+			if len(saves) != 1 || saves[0].ServiceName != "Ordering" || saves[0].EntityName != "Product" || len(saves[0].Fields) != 3 {
 				t.Fatalf("Fields Save used the wrong tree context: %#v", saves)
 			}
 			x, y = find("Preview")
 			send(tviewClick(x, y)...)
 			assertText("Solution tree", "preview-only.cs")
 			send(tviewKey(tcell.KeyEscape))
-			assertText("Ordering / Order")
+			assertText("Ordering / Product")
 			if strings.Contains(contents(), "preview-only.cs") {
 				t.Fatal("planned files remained visible outside Preview")
 			}
@@ -452,7 +492,7 @@ func TestTViewDispatchMouse(t *testing.T) {
 	}
 	ui := newTViewUI(plan, application.GenerateRequest{}, nil, nil)
 	send := runTViewTest(t, ui, 80, 24)
-	x, y, _ := ui.sidebar.GetCell(int(tviewScreenPreview), 0).GetLastPosition()
+	x, y, _ := ui.sidebar.GetCell(0, int(tviewScreenPreview)).GetLastPosition()
 	send(tviewClick(x, y)...)
 	if ui.screen != tviewScreenPreview || ui.app.GetFocus() != ui.sidebar {
 		t.Fatal("sidebar click did not open the selected tab and focus the sidebar")
@@ -470,7 +510,7 @@ func TestTViewDispatchMouse(t *testing.T) {
 	if offset, _ := ui.files.GetOffset(); offset == 0 || ui.app.GetFocus() != ui.footer {
 		t.Fatal("wheel did not scroll the hovered file tab without stealing focus")
 	}
-	x, y, _ = ui.sidebar.GetCell(int(tviewScreenServices), 0).GetLastPosition()
+	x, y, _ = ui.sidebar.GetCell(0, int(tviewScreenServices)).GetLastPosition()
 	send(tviewClick(x, y)...)
 	send(tviewRune('e'))
 	manager := ui.app.GetFocus().(*tview.Table)

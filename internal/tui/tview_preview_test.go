@@ -41,3 +41,25 @@ func TestTViewPreviewShowsRefreshError(t *testing.T) {
 		t.Errorf("Preview does not show the refresh error: %q\n%s", reason, got)
 	}
 }
+
+func TestTViewPreviewScrollsLongRefreshErrorAtNarrowWidth(t *testing.T) {
+	screen := tcell.NewSimulationScreen("")
+	const remedy = "Fix the invalid field and refresh."
+	ui := newTViewUI(application.GenerationPlan{}, application.GenerateRequest{}, func(application.GenerateRequest) (application.GenerationPlan, error) {
+		return application.GenerationPlan{}, errors.New(strings.TrimSpace(strings.Repeat("validation issue reported by the planner ", 8)) + "\n" + remedy)
+	}, nil)
+	send := runTViewTest(t, ui, 80, 24, screen)
+	for i := 0; i < int(tviewScreenPreview); i++ {
+		send(tviewKey(tcell.KeyRight))
+	}
+	send(tviewRune('r'), tviewKey(tcell.KeyBacktab))
+	if strings.Contains(previewScreenText(screen), remedy) {
+		t.Fatal("long diagnostic unexpectedly fit without scrolling")
+	}
+	for i := 0; i < 8; i++ {
+		send(tviewKey(tcell.KeyDown))
+	}
+	if got := previewScreenText(screen); !strings.Contains(got, remedy) {
+		t.Errorf("scrolling Preview details cannot reach the remedy: %q\n%s", remedy, got)
+	}
+}

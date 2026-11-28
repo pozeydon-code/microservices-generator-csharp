@@ -33,7 +33,9 @@ const (
 	tviewFocusTree
 	tviewFocusDetails
 	tviewFocusFiles
+	tviewFocusActions
 	tviewFocusShortcuts
+	tviewFocusPreviewInfo
 )
 
 type tviewRoute struct {
@@ -61,7 +63,9 @@ type tviewUI struct {
 	tree                       *tview.Table
 	selection                  workspaceSelection
 	workspace                  *tview.Pages
-	header                     *tview.TextView
+	header, mode               *tview.TextView
+	treeHeading, detailHeading *tview.TextView
+	actions                    *tview.Table
 	previewInfo                *tview.TextView
 	detail                     *tview.TextView
 	files                      *tview.Table
@@ -91,7 +95,7 @@ type tviewUI struct {
 	planStale                  bool
 	servicePickerReturnFocus   tview.Primitive
 	editBack                   func()
-	childApply                 func()
+	childApply, managerSave    func()
 	lastClick                  tviewClickTarget
 }
 
@@ -280,24 +284,6 @@ func (ui *tviewUI) build() *tview.Pages {
 	tview.Styles.TertiaryTextColor = tcell.ColorDarkCyan
 	tview.Styles.InverseTextColor = tcell.ColorBlack
 
-	ui.sidebar = tview.NewTable().SetSelectable(true, false)
-	ui.sidebar.SetBorder(true).SetTitle(" Views ").SetTitleAlign(tview.AlignLeft)
-	ui.sidebar.SetSelectedStyle(tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(tcell.ColorTeal).Bold(true))
-	ui.sidebar.SetSelectedFunc(func(row, _ int) {
-		if row >= 0 && row < len(tviewRoutes) {
-			ui.open(tviewRoutes[row].screen)
-		}
-	})
-
-	ui.detail = tview.NewTextView().SetDynamicColors(true).SetWordWrap(true).SetScrollable(true)
-	ui.detail.SetBorder(true).SetTitle(" Details ").SetTitleAlign(tview.AlignLeft)
-
-	ui.files = tview.NewTable().SetBorders(false).SetSelectable(true, false).SetFixed(1, 0)
-	ui.files.SetBorder(true).SetTitle(" Planned Files ").SetTitleAlign(tview.AlignLeft)
-	ui.files.SetSelectedStyle(tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(tcell.ColorTeal))
-
-	ui.previewInfo = tview.NewTextView().SetDynamicColors(true).SetWrap(false)
-	ui.footer = tview.NewTextView().SetDynamicColors(true).SetWrap(false)
 	dashboard := ui.buildWorkspace()
 	dashboard.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
 		if ui.editOpen {
@@ -334,6 +320,11 @@ func (ui *tviewUI) captureMouse(event *tcell.EventMouse, action tview.MouseActio
 			ui.lastClick = click
 			action = tview.MouseLeftClick
 		}
+		if !ui.editOpen && action == tview.MouseLeftDoubleClick && ui.panelVisible(tviewFocusActions) && ui.actions.InRect(x, y) {
+			row, column := ui.actions.CellAt(x, y)
+			ui.activateWorkspaceAction(row, column)
+			return nil, action
+		}
 	case tview.MouseScrollUp, tview.MouseScrollDown:
 		// An open DropDown focuses its List, but its own mouse handler does
 		// not forward wheel events. Route before the native mouse capture.
@@ -343,7 +334,7 @@ func (ui *tviewUI) captureMouse(event *tcell.EventMouse, action tview.MouseActio
 		}
 	case tview.MouseLeftDown:
 		if !ui.editOpen {
-			for panel, box := range []interface{ InRect(int, int) bool }{ui.sidebar, ui.tree, ui.detail, ui.files, ui.footer} {
+			for panel, box := range []interface{ InRect(int, int) bool }{ui.sidebar, ui.tree, ui.detail, ui.files, ui.actions, ui.footer, ui.previewInfo} {
 				if ui.panelVisible(tviewFocusPanel(panel)) && box.InRect(x, y) {
 					ui.setFocusedPanel(tviewFocusPanel(panel))
 					break
@@ -371,6 +362,10 @@ func (ui *tviewUI) handleKey(event *tcell.EventKey) *tcell.EventKey {
 		case tcell.KeyCtrlS:
 			if ui.childApply != nil {
 				ui.childApply()
+				return nil
+			}
+			if ui.managerSave != nil {
+				ui.managerSave()
 				return nil
 			}
 		case tcell.KeyTAB, tcell.KeyBacktab:
@@ -420,6 +415,15 @@ func (ui *tviewUI) handleKey(event *tcell.EventKey) *tcell.EventKey {
 	case tcell.KeyDown:
 		ui.moveFocused(1)
 		return nil
+	case tcell.KeyLeft, tcell.KeyRight:
+		if ui.focus == tviewFocusSidebar {
+			delta := 1
+			if event.Key() == tcell.KeyLeft {
+				delta = -1
+			}
+			ui.move(delta)
+			return nil
+		}
 	}
 	switch strings.ToLower(string(event.Rune())) {
 	case "q":
@@ -480,15 +484,17 @@ func (ui *tviewUI) panelVisible(panel tviewFocusPanel) bool {
 	switch panel {
 	case tviewFocusDetails:
 		return ui.screen != tviewScreenPreview
-	case tviewFocusFiles:
+	case tviewFocusFiles, tviewFocusPreviewInfo:
 		return ui.screen == tviewScreenPreview
+	case tviewFocusActions:
+		return ui.actions.GetColumnCount() > 0 && ui.screen != tviewScreenPreview
 	default:
 		return true
 	}
 }
 
 func (ui *tviewUI) cycleFocus(delta int) {
-	count := int(tviewFocusShortcuts) + 1
+	count := int(tviewFocusPreviewInfo) + 1
 	for next := (int(ui.focus) + delta + count) % count; ; next = (next + delta + count) % count {
 		if ui.panelVisible(tviewFocusPanel(next)) {
 			ui.setFocusedPanel(tviewFocusPanel(next))
@@ -499,39 +505,25 @@ func (ui *tviewUI) cycleFocus(delta int) {
 
 func (ui *tviewUI) setFocusedPanel(panel tviewFocusPanel) {
 	ui.focus = panel
-	ui.sidebar.SetBorderColor(tcell.ColorDarkCyan).SetTitleColor(tcell.ColorLightCyan)
-	ui.detail.SetBorderColor(tcell.ColorDarkCyan).SetTitleColor(tcell.ColorLightCyan)
-	ui.files.SetBorderColor(tcell.ColorDarkCyan).SetTitleColor(tcell.ColorLightCyan)
-	ui.tree.SetBorderColor(tcell.ColorDarkCyan).SetTitleColor(tcell.ColorLightCyan)
-	switch panel {
-	case tviewFocusTree:
-		ui.tree.SetBorderColor(tcell.ColorYellow).SetTitleColor(tcell.ColorYellow)
-		ui.app.SetFocus(ui.tree)
-	case tviewFocusDetails:
-		ui.detail.SetBorderColor(tcell.ColorYellow).SetTitleColor(tcell.ColorYellow)
-		ui.app.SetFocus(ui.detail)
-	case tviewFocusFiles:
-		ui.files.SetBorderColor(tcell.ColorYellow).SetTitleColor(tcell.ColorYellow)
-		ui.app.SetFocus(ui.files)
-	case tviewFocusShortcuts:
-		ui.app.SetFocus(ui.footer)
-	default:
-		ui.sidebar.SetBorderColor(tcell.ColorYellow).SetTitleColor(tcell.ColorYellow)
-		ui.app.SetFocus(ui.sidebar)
-	}
+	panels := []tview.Primitive{ui.sidebar, ui.tree, ui.detail, ui.files, ui.actions, ui.footer, ui.previewInfo}
+	ui.app.SetFocus(panels[panel])
+	ui.renderFocusChrome()
 	ui.renderFooter()
 }
 
 func (ui *tviewUI) moveFocused(delta int) {
 	switch ui.focus {
-	case tviewFocusTree, tviewFocusDetails:
-		primitive := tview.Primitive(ui.tree)
-		if ui.focus == tviewFocusDetails {
-			primitive = ui.detail
-		}
+	case tviewFocusTree, tviewFocusDetails, tviewFocusActions, tviewFocusPreviewInfo:
+		primitive := ui.app.GetFocus()
 		key := tcell.KeyDown
 		if delta < 0 {
 			key = tcell.KeyUp
+		}
+		if ui.focus == tviewFocusActions {
+			key = tcell.KeyRight
+			if delta < 0 {
+				key = tcell.KeyLeft
+			}
 		}
 		primitive.InputHandler()(tcell.NewEventKey(key, 0, tcell.ModNone), func(p tview.Primitive) { ui.app.SetFocus(p) })
 	case tviewFocusFiles:
@@ -567,6 +559,7 @@ func (ui *tviewUI) move(delta int) {
 func (ui *tviewUI) open(screen tviewScreen) {
 	if ui.screen != screen {
 		ui.detail.ScrollToBeginning()
+		ui.previewInfo.ScrollToBeginning()
 	}
 	ui.screen = screen
 	ui.refresh()
@@ -1646,6 +1639,7 @@ func (ui *tviewUI) showChildForm(form *tview.Form, header tview.Primitive, title
 	ui.root.RemovePage(tviewEditModalPage)
 	ui.root.AddPage(tviewEditModalPage, centerPrimitive(panel, width, height), true, true)
 	ui.app.SetFocus(form)
+	ui.renderFooter()
 }
 
 func configureEditButtons(form *tview.Form) {
@@ -1861,20 +1855,25 @@ func managerCell(text string, style tcell.Style) *tview.TableCell {
 type tviewManagerFooter struct {
 	view *tview.Flex
 	form *tview.Form
+	save func()
 }
 
 func managerFooter(shortcuts string, buttons []managerButton) *tviewManagerFooter {
 	form := tview.NewForm().SetHorizontal(true)
 	form.SetBorderPadding(0, 0, 0, 0)
 	form.SetButtonTextColor(tcell.ColorBlack).SetButtonBackgroundColor(tcell.ColorTeal)
+	var save func()
 	for _, button := range buttons {
 		form.AddButton(button.label, button.run)
+		if button.label == "Save" {
+			save = button.run
+		}
 	}
 	configureEditButtons(form)
 	view := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(tview.NewTextView().SetDynamicColors(true).SetText("[gray]"+shortcuts), 1, 0, false).
 		AddItem(form, 0, 1, false)
-	return &tviewManagerFooter{view: view, form: form}
+	return &tviewManagerFooter{view: view, form: form, save: save}
 }
 
 func (ui *tviewUI) showManagerModal(title string, header tview.Primitive, headerFocus tview.Primitive, manager *tview.Table, footer *tviewManagerFooter) {
@@ -1894,6 +1893,7 @@ func (ui *tviewUI) showManagerModal(title string, header tview.Primitive, header
 	panel.SetBorderColor(tcell.ColorTeal).SetTitleColor(tcell.ColorLightCyan)
 	modal := centerPrimitive(panel, 86, 22)
 	ui.editOpen = true
+	ui.managerSave = footer.save
 	ui.modalFocus = nil
 	if headerFocus != nil {
 		ui.modalFocus = append(ui.modalFocus, headerFocus)
@@ -1903,6 +1903,7 @@ func (ui *tviewUI) showManagerModal(title string, header tview.Primitive, header
 	ui.root.RemovePage(tviewEditModalPage)
 	ui.root.AddPage(tviewEditModalPage, modal, true, true)
 	ui.app.SetFocus(ui.modalFocus[ui.modalFocusIndex])
+	ui.renderFooter()
 }
 
 func (ui *tviewUI) openNameEdit(title, value string, save func(string)) {
@@ -2080,9 +2081,9 @@ func (ui *tviewUI) parentEditor() func() {
 	}
 	_, page := ui.root.GetFrontPage()
 	focus, modalFocus, index := ui.app.GetFocus(), ui.modalFocus, ui.modalFocusIndex
-	back, apply := ui.editBack, ui.childApply
+	back, apply, save := ui.editBack, ui.childApply, ui.managerSave
 	return func() {
-		ui.editBack, ui.childApply = back, apply
+		ui.editBack, ui.childApply, ui.managerSave = back, apply, save
 		ui.modalFocus, ui.modalFocusIndex = modalFocus, index
 		ui.root.RemovePage(tviewEditModalPage)
 		ui.root.AddPage(tviewEditModalPage, page, true, true)
@@ -2099,7 +2100,7 @@ func (ui *tviewUI) backFromEdit() {
 }
 
 func (ui *tviewUI) closeEdit() {
-	ui.editBack, ui.childApply = nil, nil
+	ui.editBack, ui.childApply, ui.managerSave = nil, nil, nil
 	ui.editOpen = false
 	ui.modalFocus = nil
 	ui.modalFocusIndex = 0
@@ -2388,13 +2389,12 @@ func (ui *tviewUI) finishGeneration(result application.GenerateResult, err error
 
 func (ui *tviewUI) refresh() {
 	ui.renderWorkspaceHeader()
-	ui.renderSidebar()
 	ui.renderTree()
 	if ui.screen == tviewScreenPreview {
 		ui.workspace.SwitchToPage("preview")
-		info := fmt.Sprintf(" Output: %s\n Action: %s  │  Files: %d", tview.Escape(emptyDash(ui.plan.OutputDir)), tview.Escape(emptyDash(ui.plan.OutputAction)), ui.plan.FileCount)
+		info := fmt.Sprintf("Output: %s\nAction: %s  │  Planned files: %d", tview.Escape(emptyDash(ui.plan.OutputDir)), tview.Escape(emptyDash(ui.plan.OutputAction)), ui.plan.FileCount)
 		if ui.err != nil {
-			info += "\n Error: " + tview.Escape(ui.err.Error())
+			info += "\n[yellow]Error:[-] " + tview.Escape(ui.err.Error())
 		}
 		ui.previewInfo.SetText(info)
 		ui.renderFiles()
@@ -2402,32 +2402,12 @@ func (ui *tviewUI) refresh() {
 		ui.workspace.SwitchToPage("detail")
 		ui.renderDetail()
 	}
+	ui.renderActions()
+	ui.renderFocusChrome()
 	ui.renderFooter()
 }
 
-func (ui *tviewUI) renderSidebar() {
-	ui.sidebar.Clear()
-	for row, route := range tviewRoutes {
-		prefix := "  "
-		color := tcell.ColorGray
-		if route.screen == ui.screen {
-			prefix = "> "
-			color = tcell.ColorLightCyan
-		}
-		ui.sidebar.SetCell(row, 0, tview.NewTableCell(prefix+route.label).SetTextColor(color).SetExpansion(1).SetClickedFunc(func() bool {
-			ui.open(route.screen)
-			return true
-		}))
-	}
-	ui.sidebar.Select(int(ui.screen), 0)
-}
-
 func (ui *tviewUI) renderDetail() {
-	title := ui.screenTitle()
-	if ui.screen == tviewScreenOverview || ui.screen == tviewScreenEntities {
-		title = "Properties"
-	}
-	ui.detail.SetTitle(" " + title + " ")
 	ui.detail.SetText(strings.Join(ui.detailLines(), "\n"))
 }
 
@@ -2474,14 +2454,16 @@ func (ui *tviewUI) renderFooter() {
 	case tviewScreenGenerate:
 		action = "g generate"
 	}
-	move := "↑/↓ route"
+	move := "←/→ route"
 	switch ui.focus {
 	case tviewFocusTree:
 		move = "↑/↓ select"
-	case tviewFocusDetails, tviewFocusFiles:
+	case tviewFocusDetails, tviewFocusFiles, tviewFocusPreviewInfo:
 		move = "↑/↓ scroll"
+	case tviewFocusActions:
+		move, action = "←/→ action", "Enter / double-click"
 	case tviewFocusShortcuts:
-		move = "Esc workspace"
+		move = "Shortcuts"
 	}
 	ui.footer.SetText(fmt.Sprintf(" [aqua]Tab[-] focus  %s  │  %s  │  r refresh  q quit\n%s", move, action, ui.workspaceStatus()))
 }
@@ -2509,13 +2491,13 @@ func (ui *tviewUI) detailLines() []string {
 	case tviewScreenProject:
 		lines = append(lines, "", fmt.Sprintf("Description: %s", emptyDash(ui.plan.Config.SolutionDescription)), fmt.Sprintf("Target Framework: %s", emptyDash(ui.plan.Config.TargetFramework)), fmt.Sprintf("Solution Format: %s", emptyDash(ui.plan.Config.SolutionFormat)), fmt.Sprintf("Gateway: %t", ui.plan.Config.GatewayEnabled), "Press e to edit project settings in this dashboard.")
 	case tviewScreenServices:
-		lines = append(lines, "", "[aqua]Services[white]", "Press e to rename services in this dashboard.")
+		lines = append(lines, "", "Press e to rename services in this dashboard.")
 		lines = append(lines, prefixedList(ui.plan.Config.ServiceNames)...)
 	case tviewScreenValueObjects:
-		lines = append(lines, "", "[aqua]Value Objects[white]", "Press e to edit value objects in this dashboard.")
+		lines = append(lines, "", "Press e to edit value objects in this dashboard.")
 		lines = append(lines, valueObjectLines(ui.plan.Config.Services)...)
 	case tviewScreenRelationships:
-		lines = append(lines, "", "[aqua]Relationships[white]", "Press e to edit relationship endpoints, FK, requiredness, and navigation names in this dashboard.")
+		lines = append(lines, "", "Edit relationship endpoints, FK, requiredness, and navigation names.")
 		lines = append(lines, relationshipLines(ui.plan.Config.Services)...)
 	case tviewScreenGenerate:
 		lines = append(lines, ui.generateSummary(), "", fmt.Sprintf("Output: %s", tview.Escape(emptyDash(ui.plan.OutputDir))),

@@ -26,38 +26,154 @@ func savedWorkspaceName(rows []tviewManagerRow, original string) string {
 type workspaceDashboard struct {
 	*tview.Flex
 	body, rail *tview.Flex
-	routes     *tview.Table
+	properties *tview.Flex
+	actions    *tview.Table
 }
 
 func (dashboard *workspaceDashboard) Draw(screen tcell.Screen) {
-	_, _, width, height := dashboard.GetRect()
+	_, _, width, _ := dashboard.GetRect()
 	railWidth := 24
 	if width >= 140 {
 		railWidth = 34
 	}
 	dashboard.body.ResizeItem(dashboard.rail, min(railWidth, width/2), 0)
-	dashboard.rail.ResizeItem(dashboard.routes, min(len(tviewRoutes)+2, max(1, (height-3)*2/3)), 0)
+	actionRows := 0
+	if dashboard.actions.GetColumnCount() > 0 {
+		actionRows = 1
+	}
+	dashboard.properties.ResizeItem(dashboard.actions, actionRows, 0)
 	dashboard.Flex.Draw(screen)
 }
 
-func (ui *tviewUI) buildWorkspace() *workspaceDashboard {
-	ui.header = tview.NewTextView().SetDynamicColors(true).SetWrap(false)
-	ui.header.SetBackgroundColor(tcell.ColorDarkSlateGray)
-	ui.tree = tview.NewTable().SetSelectable(true, false)
-	ui.tree.SetBorder(true).SetTitle(" Solution tree ").SetTitleAlign(tview.AlignLeft)
-	ui.tree.SetSelectedStyle(tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(tcell.ColorTeal).Bold(true))
+var workspacePalette = struct{ canvas, rail, band, text, muted, accent, divider, focus tcell.Color }{
+	canvas: tcell.NewHexColor(0x0b161e), rail: tcell.NewHexColor(0x122631), band: tcell.NewHexColor(0x19323e),
+	text: tcell.NewHexColor(0xe2edf2), muted: tcell.NewHexColor(0xa5bdc8), accent: tcell.NewHexColor(0x91e2ec),
+	divider: tcell.NewHexColor(0x51909b), focus: tcell.NewHexColor(0xffdc8b),
+}
 
-	rail := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(ui.sidebar, len(tviewRoutes)+2, 0, true).
-		AddItem(ui.tree, 0, 1, false)
-	preview := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(ui.previewInfo, 3, 0, false).AddItem(ui.files, 0, 1, true)
-	ui.workspace = tview.NewPages().AddPage("detail", ui.detail, true, true).AddPage("preview", preview, true, false)
-	body := tview.NewFlex().AddItem(rail, 24, 0, true).AddItem(ui.workspace, 0, 1, false)
+func workspaceText(background tcell.Color, inset int) *tview.TextView {
+	view := tview.NewTextView().SetDynamicColors(true).SetTextColor(workspacePalette.text).SetWrap(false)
+	view.SetBackgroundColor(background).SetBorderPadding(0, 0, inset, inset)
+	return view
+}
+
+func workspaceTable(background tcell.Color, rows, columns bool) *tview.Table {
+	table := tview.NewTable().SetSelectable(rows, columns)
+	table.SetBackgroundColor(background).SetBorderPadding(0, 0, 1, 1)
+	return table.SetSelectedStyle(tcell.StyleDefault.Foreground(workspacePalette.canvas).Background(workspacePalette.accent).Bold(true))
+}
+
+func (ui *tviewUI) buildWorkspace() *workspaceDashboard {
+	p := workspacePalette
+	ui.header, ui.mode = workspaceText(p.band, 1), workspaceText(p.band, 1).SetTextAlign(tview.AlignRight)
+	header := tview.NewFlex().AddItem(ui.header, 0, 1, false).AddItem(ui.mode, 18, 0, false)
+	ui.sidebar = workspaceTable(p.band, false, true)
+	for column, route := range tviewRoutes {
+		label := route.label
+		switch route.screen {
+		case tviewScreenValueObjects:
+			label = "Values"
+		case tviewScreenRelationships:
+			label = "Relations"
+		}
+		ui.sidebar.SetCell(0, column, tview.NewTableCell(label).SetTextColor(p.muted).SetClickedFunc(func() bool {
+			ui.open(route.screen)
+			return true
+		}))
+	}
+	ui.sidebar.SetSeparator(' ').SetSelectedFunc(func(_, column int) { ui.open(tviewRoutes[column].screen) })
+
+	ui.tree = workspaceTable(p.rail, true, false)
+	ui.treeHeading, ui.detailHeading = workspaceText(p.rail, 1), workspaceText(p.canvas, 2)
+	rail := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(ui.treeHeading, 1, 0, false).AddItem(ui.tree, 0, 1, true)
+	ui.detail = workspaceText(p.canvas, 2).SetWrap(true).SetWordWrap(true).SetScrollable(true)
+	ui.actions = workspaceTable(p.canvas, false, true).SetSelectedFunc(ui.activateWorkspaceAction)
+	ui.actions.SetBorderPadding(0, 0, 2, 2)
+	properties := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(ui.detailHeading, 1, 0, false).
+		AddItem(ui.detail, 0, 1, true).AddItem(ui.actions, 1, 0, false)
+	ui.previewInfo = workspaceText(p.canvas, 2).SetWrap(true).SetWordWrap(true).SetScrollable(true)
+	ui.files = workspaceTable(p.canvas, true, false).SetFixed(1, 0)
+	ui.files.SetBorderPadding(0, 0, 2, 2)
+	ui.workspace = tview.NewPages().AddPage("detail", properties, true, true).AddPage("preview",
+		tview.NewFlex().SetDirection(tview.FlexRow).AddItem(ui.detailHeading, 1, 0, false).
+			AddItem(ui.previewInfo, 4, 0, false).AddItem(ui.files, 0, 1, true), true, false)
+	body := tview.NewFlex().AddItem(rail, 24, 0, true).AddItem(workspaceDivider{tview.NewBox()}, 1, 0, false).AddItem(ui.workspace, 0, 1, false)
+	ui.footer = workspaceText(p.band, 0)
 	dashboard := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(ui.header, 1, 0, false).
-		AddItem(body, 0, 1, true).
-		AddItem(ui.footer, 2, 0, false)
-	return &workspaceDashboard{Flex: dashboard, body: body, rail: rail, routes: ui.sidebar}
+		AddItem(header, 1, 0, false).AddItem(ui.sidebar, 1, 0, true).
+		AddItem(body, 0, 1, false).AddItem(ui.footer, 2, 0, false)
+	return &workspaceDashboard{Flex: dashboard, body: body, rail: rail, properties: properties, actions: ui.actions}
+}
+
+type workspaceDivider struct{ *tview.Box }
+
+func (divider workspaceDivider) Draw(screen tcell.Screen) {
+	x, y, _, h := divider.GetRect()
+	style := tcell.StyleDefault.Foreground(workspacePalette.divider).Background(workspacePalette.rail)
+	for row := y; row < y+h; row++ {
+		screen.SetContent(x, row, '│', nil, style)
+	}
+}
+
+func (ui *tviewUI) renderFocusChrome() {
+	heading := func(view *tview.TextView, title string, focused bool) {
+		color, prefix := workspacePalette.muted, "  "
+		if focused {
+			color, prefix = workspacePalette.focus, "▸ "
+		}
+		view.SetTextColor(color).SetText("[::b]" + prefix + title)
+	}
+	ui.sidebar.Select(0, int(ui.screen))
+	ui.sidebar.SetSelectedStyle(ui.workspaceSelectionStyle(tviewFocusSidebar))
+	ui.actions.SetSelectedStyle(ui.workspaceSelectionStyle(tviewFocusActions))
+	ui.files.SetSelectedStyle(ui.workspaceSelectionStyle(tviewFocusFiles))
+	heading(ui.treeHeading, "Solution tree", ui.focus == tviewFocusTree)
+	title := ui.screenTitle()
+	if ui.screen == tviewScreenOverview || ui.screen == tviewScreenEntities {
+		title = "Properties"
+	}
+	if ui.screen == tviewScreenPreview {
+		title = "Plan details"
+	}
+	heading(ui.detailHeading, title, ui.focus == tviewFocusDetails || ui.focus == tviewFocusPreviewInfo)
+}
+
+func (ui *tviewUI) workspaceSelectionStyle(panel tviewFocusPanel) tcell.Style {
+	p := workspacePalette
+	if ui.focus == panel {
+		return tcell.StyleDefault.Foreground(p.canvas).Background(p.focus).Bold(true)
+	}
+	return tcell.StyleDefault.Foreground(p.canvas).Background(p.accent).Bold(true)
+}
+
+func (ui *tviewUI) renderActions() {
+	_, selected := ui.actions.GetSelection()
+	ui.actions.Clear()
+	add := func(label string, invoke func()) {
+		ui.actions.SetCell(0, ui.actions.GetColumnCount(), tview.NewTableCell("[ "+label+" ]").
+			SetTextColor(workspacePalette.accent).SetReference(invoke))
+	}
+	switch ui.screen {
+	case tviewScreenOverview, tviewScreenEntities:
+		if ui.selection.entity != "" {
+			add("Edit fields", ui.editSelectedFields)
+		}
+		if ui.selection.service != "" {
+			add("Edit entities", ui.openEntitiesEdit)
+			add("Edit values", ui.openValueObjectsEdit)
+		} else {
+			add("Add services", ui.openServicesEdit)
+		}
+	case tviewScreenProject, tviewScreenServices, tviewScreenValueObjects, tviewScreenRelationships:
+		add("Edit "+strings.ToLower(ui.screenTitle()), ui.startEdit)
+	}
+	ui.actions.Select(0, max(0, min(selected, ui.actions.GetColumnCount()-1)))
+}
+
+func (ui *tviewUI) activateWorkspaceAction(row, column int) {
+	if invoke, ok := ui.actions.GetCell(row, column).GetReference().(func()); ok {
+		invoke()
+	}
 }
 
 func (ui *tviewUI) renderTree() {
@@ -65,7 +181,7 @@ func (ui *tviewUI) renderTree() {
 	selected, fallback := -1, -1
 	add := func(label string, selection workspaceSelection) {
 		row := ui.tree.GetRowCount()
-		ui.tree.SetCell(row, 0, tview.NewTableCell(label).SetExpansion(1).SetReference(selection))
+		ui.tree.SetCell(row, 0, tview.NewTableCell(label).SetTextColor(workspacePalette.text).SetExpansion(1).SetReference(selection))
 		if selection == ui.selection {
 			selected = row
 		}
@@ -107,6 +223,7 @@ func (ui *tviewUI) renderTree() {
 		}
 		ui.detail.ScrollToBeginning()
 		ui.renderDetail()
+		ui.renderActions()
 		ui.renderFooter()
 	})
 	ui.tree.SetSelectedFunc(func(_, _ int) { ui.open(tviewScreenOverview) })
@@ -144,7 +261,9 @@ func (ui *tviewUI) propertyLines() []string {
 	if service.HasConnectionString {
 		connection = "configured"
 	}
-	lines := []string{"[aqua::b]" + target + "[-::-]", "Connection: " + connection}
+	lines := []string{"[#91e2ec::b]" + target + "[-::-]", "Connection: " + connection}
+	columns := propertyRow("Name", "Type", "Class")
+	columns[0] = "[#a5bdc8]" + columns[0] + "[-]"
 
 	objects := make(map[string]bool, len(service.ValueObjects))
 	for _, name := range service.ValueObjectNames {
@@ -158,13 +277,15 @@ func (ui *tviewUI) propertyLines() []string {
 		lines = append(lines, "", "[::b]Entity fields[-::-]")
 		if len(fields) == 0 {
 			lines = append(lines, "  No fields yet")
+		} else {
+			lines = append(lines, columns...)
 		}
 		for _, field := range fields {
 			kind := "scalar"
 			if objects[field.Type] {
 				kind = "value object"
 			}
-			lines = append(lines, fmt.Sprintf("  %s: %s (%s)", escape(field.Name), escape(field.Type), kind))
+			lines = append(lines, propertyRow(field.Name, field.Type, kind)...)
 		}
 	} else {
 		lines = append(lines, fmt.Sprintf("Entities: %d", len(service.Entities)))
@@ -172,12 +293,14 @@ func (ui *tviewUI) propertyLines() []string {
 	lines = append(lines, "", "[::b]Service value objects[-::-]")
 	switch {
 	case len(service.ValueObjects) > 0:
+		lines = append(lines, columns...)
 		for _, object := range service.ValueObjects {
-			lines = append(lines, fmt.Sprintf("  %s: %s (reusable)", escape(object.Name), escape(object.Type)))
+			lines = append(lines, propertyRow(object.Name, object.Type, "reusable")...)
 		}
 	case len(service.ValueObjectNames) > 0:
+		lines = append(lines, columns...)
 		for _, name := range service.ValueObjectNames {
-			lines = append(lines, "  "+escape(name)+" (reusable)")
+			lines = append(lines, propertyRow(name, "-", "reusable")...)
 		}
 	default:
 		lines = append(lines, "  None")
@@ -185,16 +308,39 @@ func (ui *tviewUI) propertyLines() []string {
 	return lines
 }
 
+// Wrap long model identifiers inside their own column so the type and
+// classification remain readable at 80 columns without dropping information.
+func propertyRow(name, typeName, class string) []string {
+	const width = 17
+	names := tview.WordWrap(tview.Escape(name), width)
+	types := tview.WordWrap(tview.Escape(typeName), width)
+	column := func(lines []string, row int) string {
+		if row >= len(lines) {
+			return strings.Repeat(" ", width+2)
+		}
+		return lines[row] + strings.Repeat(" ", max(2, width+2-tview.TaggedStringWidth(lines[row])))
+	}
+	rows := make([]string, max(1, len(names), len(types)))
+	for row := range rows {
+		rows[row] = column(names, row) + column(types, row)
+		if row == 0 {
+			rows[row] += class
+		}
+	}
+	return rows
+}
+
 func (ui *tviewUI) renderWorkspaceHeader() {
 	mode := "Enterprise"
 	if strings.EqualFold(ui.plan.Config.GenerationMode, "simple") {
 		mode = "Simple"
 	}
-	ui.header.SetText(fmt.Sprintf(" [::b]microgen[-::-] / %s  │  Mode: %s", tview.Escape(emptyDash(ui.plan.Config.SolutionName)), mode))
+	ui.header.SetText("[::b]microgen[-::-] / " + tview.Escape(emptyDash(ui.plan.Config.SolutionName)))
+	ui.mode.SetText("Mode: " + mode)
 }
 
 func (ui *tviewUI) workspaceStatus() string {
-	state := "No draft"
+	state := "Plan current"
 	switch {
 	case ui.generating:
 		state = "Generating"
@@ -205,8 +351,13 @@ func (ui *tviewUI) workspaceStatus() string {
 	case ui.err != nil:
 		state = "Action failed"
 	}
-	if ui.message == "" {
-		return " " + state
+	editor := "No draft"
+	if ui.editOpen {
+		editor = "Editor open"
 	}
-	return " " + state + "  │  " + tview.Escape(ui.message)
+	status := " " + editor + "  │  " + state
+	if ui.message != "" {
+		status += "  │  " + tview.Escape(ui.message)
+	}
+	return status
 }
