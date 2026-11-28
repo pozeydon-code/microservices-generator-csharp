@@ -909,8 +909,8 @@ func (ui *tviewUI) openProjectEdit() {
 			manager.RemoveRow(1)
 		}
 		for index, field := range fields {
-			manager.SetCell(index+1, 0, managerCell(field.label, tcell.StyleDefault.Foreground(tcell.ColorWhite)).SetExpansion(2))
-			manager.SetCell(index+1, 1, managerCell(*field.value, tcell.StyleDefault.Foreground(tcell.ColorWhite)).SetExpansion(3))
+			manager.SetCell(index+1, 0, managerCell(field.label, tcell.StyleDefault.Foreground(colorTextPrimary)).SetExpansion(2))
+			manager.SetCell(index+1, 1, managerCell(*field.value, tcell.StyleDefault.Foreground(colorTextPrimary)).SetExpansion(3))
 		}
 	}
 	var showManager func()
@@ -1049,7 +1049,7 @@ func (ui *tviewUI) showServicesManager(state *tviewServicesEditState) {
 			return
 		}
 		for index, row := range state.rows {
-			textStyle := tcell.StyleDefault.Foreground(tcell.ColorWhite)
+			textStyle := tcell.StyleDefault.Foreground(colorTextPrimary)
 			action := "Delete"
 			if row.deleted {
 				textStyle = tcell.StyleDefault.Foreground(tcell.ColorGray)
@@ -1148,7 +1148,7 @@ func (ui *tviewUI) showEntitiesManager(state *tviewEntitiesEditState) {
 			return
 		}
 		for index, row := range state.rows {
-			textStyle := tcell.StyleDefault.Foreground(tcell.ColorWhite)
+			textStyle := tcell.StyleDefault.Foreground(colorTextPrimary)
 			action := "Delete"
 			fieldsStyle := tcell.StyleDefault.Foreground(tcell.ColorYellow)
 			if row.deleted {
@@ -1378,7 +1378,7 @@ func (ui *tviewUI) showRelationshipsManager(state *tviewRelationshipsEditState) 
 			manager.RemoveRow(1)
 		}
 		for index, row := range state.rows {
-			style := tcell.StyleDefault.Foreground(tcell.ColorWhite)
+			style := tcell.StyleDefault.Foreground(colorTextPrimary)
 			if row.deleted {
 				style = tcell.StyleDefault.Foreground(tcell.ColorGray).StrikeThrough(true)
 			}
@@ -1533,7 +1533,7 @@ func (ui *tviewUI) showValueObjectRulesManager(state *tviewValueObjectRulesEditS
 	context.SetText(fmt.Sprintf("[aqua]%s[white] / [yellow]%s[white] ([gray]%s[white])", state.serviceName, state.valueObject.Name, state.valueObject.Type))
 	form := tview.NewForm()
 	form.SetBorder(false)
-	form.SetFieldTextColor(tcell.ColorWhite).SetLabelColor(tcell.ColorLightCyan).SetButtonTextColor(tcell.ColorBlack).SetButtonBackgroundColor(tcell.ColorTeal)
+	form.SetFieldTextColor(colorTextPrimary).SetLabelColor(colorTitle).SetButtonTextColor(colorAccentText).SetButtonBackgroundColor(colorAccent)
 	required := boolValue(state.validations.Required)
 	notEmpty := boolValue(state.validations.NotEmpty)
 	notDefault := boolValue(state.validations.NotDefault)
@@ -1598,10 +1598,10 @@ func (ui *tviewUI) showChildForm(form *tview.Form, header tview.Primitive, title
 	form.AddButton("Apply", ui.childApply)
 	form.AddButton("Cancel", ui.backFromEdit)
 	form.SetCancelFunc(ui.backFromEdit)
-	form.SetFieldTextColor(tcell.ColorWhite).
-		SetLabelColor(tcell.ColorLightCyan).
-		SetButtonTextColor(tcell.ColorBlack).
-		SetButtonBackgroundColor(tcell.ColorTeal)
+	form.SetFieldTextColor(colorTextPrimary).
+		SetLabelColor(colorTitle).
+		SetButtonTextColor(colorAccentText).
+		SetButtonBackgroundColor(colorAccent)
 	form.SetBorderPadding(0, 0, 1, 1)
 	configureEditButtons(form)
 	// Native form drawing scrolls to keep the focused control visible.
@@ -1641,7 +1641,7 @@ func (ui *tviewUI) showChildForm(form *tview.Form, header tview.Primitive, title
 		SetBorders(0, 0, 0, 0, 1, 1).
 		AddText("Tab next  Ctrl+S Apply  Esc cancel", false, tview.AlignCenter, tcell.ColorGray)
 	panel.SetBorder(true).SetTitle(title).SetTitleAlign(tview.AlignLeft)
-	panel.SetBorderColor(tcell.ColorTeal).SetTitleColor(tcell.ColorLightCyan)
+	panel.SetBorderColor(colorAccent).SetTitleColor(colorTitle)
 	ui.editOpen = true
 	ui.modalFocus = nil
 	ui.modalFocusIndex = 0
@@ -1677,9 +1677,9 @@ type managerButton struct {
 func (ui *tviewUI) newManagerTable(headers []string) *tview.Table {
 	table := tview.NewTable().SetSelectable(true, true).SetFixed(1, 0)
 	table.SetBorder(false)
-	table.SetSelectedStyle(tcell.StyleDefault.Foreground(tcell.ColorWhite).Background(tcell.ColorTeal).Bold(true))
+	table.SetSelectedStyle(tcell.StyleDefault.Foreground(colorTextPrimary).Background(colorAccent).Bold(true))
 	for column, header := range headers {
-		table.SetCell(0, column, tview.NewTableCell(header).SetTextColor(tcell.ColorLightCyan).SetSelectable(false).SetExpansion(1))
+		table.SetCell(0, column, tview.NewTableCell(header).SetTextColor(colorTitle).SetSelectable(false).SetExpansion(1))
 	}
 	table.Select(1, 0)
 	table.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
@@ -1696,7 +1696,7 @@ func (ui *tviewUI) newManagerTable(headers []string) *tview.Table {
 }
 
 func serviceManagerHeader(serviceName, shortcut string) *tview.TextView {
-	header := tview.NewTextView().SetDynamicColors(true).SetTextColor(tcell.ColorLightCyan)
+	header := tview.NewTextView().SetDynamicColors(true).SetTextColor(colorTitle)
 	header.SetText(fmt.Sprintf("Service: [white]%s[-]  [gray]%s[-]", emptyDash(serviceName), shortcut))
 	return header
 }
@@ -1707,10 +1707,10 @@ func (ui *tviewUI) openServicePicker(serviceNames []string, selected string, ret
 	}
 	list := tview.NewList().ShowSecondaryText(false)
 	list.SetBorder(true).SetTitle(" Select Service ").SetTitleAlign(tview.AlignLeft)
-	list.SetBorderColor(tcell.ColorTeal).SetTitleColor(tcell.ColorLightCyan)
-	list.SetMainTextColor(tcell.ColorWhite).
-		SetSelectedTextColor(tcell.ColorBlack).
-		SetSelectedBackgroundColor(tcell.ColorTeal)
+	list.SetBorderColor(colorAccent).SetTitleColor(colorTitle)
+	list.SetMainTextColor(colorTextPrimary).
+		SetSelectedTextColor(colorAccentText).
+		SetSelectedBackgroundColor(colorAccent)
 	for _, serviceName := range serviceNames {
 		name := serviceName
 		list.AddItem(name, "", 0, func() {
@@ -1756,10 +1756,10 @@ func (ui *tviewUI) closeServicePicker() {
 func (ui *tviewUI) newServiceSelector(serviceNames []string, selected string, choose func(string)) *tview.Table {
 	selector := tview.NewTable().SetSelectable(true, false)
 	selector.SetBorder(false)
-	selector.SetSelectedStyle(tcell.StyleDefault.Foreground(tcell.ColorWhite).Background(tcell.ColorTeal).Bold(true))
+	selector.SetSelectedStyle(tcell.StyleDefault.Foreground(colorTextPrimary).Background(colorAccent).Bold(true))
 	render := func() {
 		selector.Clear()
-		selector.SetCell(0, 0, tview.NewTableCell(fmt.Sprintf("Service: %s", emptyDash(selected))).SetTextColor(tcell.ColorLightCyan).SetExpansion(1))
+		selector.SetCell(0, 0, tview.NewTableCell(fmt.Sprintf("Service: %s", emptyDash(selected))).SetTextColor(colorTitle).SetExpansion(1))
 		selector.SetCell(0, 1, tview.NewTableCell("n/p or [/] switch").SetTextColor(tcell.ColorGray).SetAlign(tview.AlignRight).SetExpansion(1))
 		selector.Select(0, 0)
 	}
@@ -1836,7 +1836,7 @@ func renderManagerRows(table *tview.Table, rows []tviewManagerRow, withType bool
 		return
 	}
 	for index, row := range rows {
-		textStyle := tcell.StyleDefault.Foreground(tcell.ColorWhite)
+		textStyle := tcell.StyleDefault.Foreground(colorTextPrimary)
 		action := "Delete"
 		if row.deleted {
 			textStyle = tcell.StyleDefault.Foreground(tcell.ColorGray)
@@ -1858,7 +1858,7 @@ func renderManagerRows(table *tview.Table, rows []tviewManagerRow, withType bool
 func managerCell(text string, style tcell.Style) *tview.TableCell {
 	return tview.NewTableCell(text).
 		SetStyle(style).
-		SetSelectedStyle(tcell.StyleDefault.Foreground(tcell.ColorWhite).Background(tcell.ColorTeal).Bold(true))
+		SetSelectedStyle(tcell.StyleDefault.Foreground(colorTextPrimary).Background(colorAccent).Bold(true))
 }
 
 type tviewManagerFooter struct {
@@ -1870,7 +1870,7 @@ type tviewManagerFooter struct {
 func managerFooter(shortcuts string, buttons []managerButton) *tviewManagerFooter {
 	form := tview.NewForm().SetHorizontal(true)
 	form.SetBorderPadding(0, 0, 0, 0)
-	form.SetButtonTextColor(tcell.ColorBlack).SetButtonBackgroundColor(tcell.ColorTeal)
+	form.SetButtonTextColor(colorAccentText).SetButtonBackgroundColor(colorAccent)
 	var save func()
 	for _, button := range buttons {
 		form.AddButton(button.label, button.run)
@@ -1899,7 +1899,7 @@ func (ui *tviewUI) showManagerModal(title string, header tview.Primitive, header
 		return action, event
 	})
 	panel.SetBorder(true).SetTitle(title).SetTitleAlign(tview.AlignLeft)
-	panel.SetBorderColor(tcell.ColorTeal).SetTitleColor(tcell.ColorLightCyan)
+	panel.SetBorderColor(colorAccent).SetTitleColor(colorTitle)
 	modal := centerPrimitive(panel, 86, 22)
 	ui.editOpen = true
 	ui.managerSave = footer.save
@@ -2422,8 +2422,8 @@ func (ui *tviewUI) renderDetail() {
 
 func (ui *tviewUI) renderFiles() {
 	ui.files.Clear()
-	ui.files.SetCell(0, 0, tview.NewTableCell("Action").SetTextColor(tcell.ColorLightCyan).SetSelectable(false).SetExpansion(1))
-	ui.files.SetCell(0, 1, tview.NewTableCell("Path").SetTextColor(tcell.ColorLightCyan).SetSelectable(false).SetExpansion(4))
+	ui.files.SetCell(0, 0, tview.NewTableCell("Action").SetTextColor(colorTitle).SetSelectable(false).SetExpansion(1))
+	ui.files.SetCell(0, 1, tview.NewTableCell("Path").SetTextColor(colorTitle).SetSelectable(false).SetExpansion(4))
 	for row, file := range ui.plan.Files {
 		color := tcell.ColorWhite
 		switch strings.ToLower(file.Action) {
@@ -2433,7 +2433,7 @@ func (ui *tviewUI) renderFiles() {
 			color = tcell.ColorYellow
 		}
 		ui.files.SetCell(row+1, 0, tview.NewTableCell(file.Action).SetTextColor(color).SetExpansion(1))
-		ui.files.SetCell(row+1, 1, tview.NewTableCell(file.Path).SetTextColor(tcell.ColorWhite).SetExpansion(4))
+		ui.files.SetCell(row+1, 1, tview.NewTableCell(file.Path).SetTextColor(colorTextPrimary).SetExpansion(4))
 	}
 	if len(ui.plan.Files) == 0 {
 		ui.files.SetCell(1, 0, tview.NewTableCell("-").SetTextColor(tcell.ColorGray))
