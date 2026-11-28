@@ -1638,7 +1638,7 @@ func (ui *tviewUI) showChildForm(form *tview.Form, header tview.Primitive, title
 	}
 	body.AddItem(form, 0, 1, true)
 	panel := tview.NewFrame(body).
-		SetBorders(0, 0, 0, 0, 1, 1).
+		SetBorders(1, 1, 1, 1, 1, 1).
 		AddText("Tab next  Ctrl+S Apply  Esc cancel", false, tview.AlignCenter, tcell.ColorGray)
 	panel.SetBorder(true).SetTitle(title).SetTitleAlign(tview.AlignLeft)
 	panel.SetBorderColor(colorAccent).SetTitleColor(colorTitle)
@@ -1891,7 +1891,7 @@ func (ui *tviewUI) showManagerModal(title string, header tview.Primitive, header
 		body.AddItem(header, 2, 0, false)
 	}
 	body.AddItem(manager, 0, 1, true).AddItem(footer.view, 3, 0, false)
-	panel := tview.NewFrame(body).SetBorders(1, 1, 0, 1, 1, 1)
+	panel := tview.NewFrame(body).SetBorders(1, 1, 1, 1, 1, 1)
 	panel.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
 		if ui.servicePickerReturnFocus != nil {
 			return action, nil
