@@ -563,13 +563,22 @@ func (ui *tviewUI) open(screen tviewScreen) {
 	}
 	ui.screen = screen
 	ui.refresh()
-	if !ui.panelVisible(ui.focus) {
-		if screen == tviewScreenPreview {
-			ui.setFocusedPanel(tviewFocusFiles)
-		} else {
-			ui.setFocusedPanel(tviewFocusDetails)
+	// Async completion may change the view behind an active editor. Leave
+	// keyboard focus with the editor until it closes.
+	if !ui.editOpen && !ui.panelVisible(ui.focus) {
+		ui.restoreWorkspaceFocus()
+	}
+}
+
+func (ui *tviewUI) restoreWorkspaceFocus() {
+	panel := ui.focus
+	if !ui.panelVisible(panel) {
+		panel = tviewFocusDetails
+		if ui.screen == tviewScreenPreview {
+			panel = tviewFocusFiles
 		}
 	}
+	ui.setFocusedPanel(panel)
 }
 
 func (ui *tviewUI) startEdit() {
@@ -2107,8 +2116,8 @@ func (ui *tviewUI) closeEdit() {
 	ui.servicePickerReturnFocus = nil
 	ui.root.RemovePage(tviewServicePickerPage)
 	ui.root.RemovePage(tviewEditModalPage)
-	ui.setFocusedPanel(ui.focus)
 	ui.refresh()
+	ui.restoreWorkspaceFocus()
 }
 
 type centeredModal struct {
