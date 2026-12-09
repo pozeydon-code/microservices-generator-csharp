@@ -1,20 +1,25 @@
-using FluentValidation;
+{{ if ne .GenerationMode "simple" }}using FluentValidation;
 using MediatR;
-using Microsoft.Extensions.DependencyInjection;
-using {{ .Name }}.Application.Common;
-
+{{ end }}using Microsoft.Extensions.DependencyInjection;
+{{ if ne .GenerationMode "simple" }}using {{ .Name }}.Application.Common;
+{{ end }}
 namespace {{ .Name }}.Application;
 
 public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
-        services.AddMediatR(config =>
+{{ if eq .GenerationMode "simple" }}{{ range .Entities }}        services.AddScoped<{{ .FeatureName }}.Services.List{{ .PluralName }}Service>();
+        services.AddScoped<{{ .FeatureName }}.Services.Get{{ .Name }}ByIdService>();
+        services.AddScoped<{{ .FeatureName }}.Services.Create{{ .Name }}Service>();
+        services.AddScoped<{{ .FeatureName }}.Services.Update{{ .Name }}Service>();
+        services.AddScoped<{{ .FeatureName }}.Services.Delete{{ .Name }}Service>();
+{{ end }}{{ else }}        services.AddMediatR(config =>
         {
             config.RegisterServicesFromAssembly(ApplicationAssemblyReference.Assembly);
             config.AddOpenBehavior(typeof(ValidationBehavior<,>));
         });
         services.AddValidatorsFromAssembly(ApplicationAssemblyReference.Assembly);
-        return services;
+{{ end }}        return services;
     }
 }

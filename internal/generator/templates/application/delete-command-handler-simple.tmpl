@@ -1,4 +1,5 @@
 using ErrorOr;
+using {{ .Service.Name }}.Application.Common;
 using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Interfaces;
 
 namespace {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Services;
@@ -13,7 +14,16 @@ public sealed class Delete{{ .Entity.Name }}Service(I{{ .Entity.Name }}Repositor
             return Error.NotFound(code: "{{ .Entity.Name }}.NotFound", description: "{{ .Entity.Name }} was not found.");
         }
 
-        await repository.DeleteAsync(snapshot.Entity, concurrencyToken, cancellationToken);
+        if (string.IsNullOrWhiteSpace(concurrencyToken))
+        {
+            return Error.Validation(code: "ConcurrencyToken.Required", description: "Concurrency token is required.", metadata: new Dictionary<string, object> { ["field"] = "concurrencyToken" });
+        }
+
+        var status = await repository.DeleteAsync(snapshot.Entity, concurrencyToken, cancellationToken);
+        if (status == MutationPreparationStatus.InvalidToken)
+        {
+            return Error.Validation(code: "ConcurrencyToken.Invalid", description: "Invalid concurrency token.", metadata: new Dictionary<string, object> { ["field"] = "concurrencyToken" });
+        }
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);

@@ -70,7 +70,20 @@ Child **Apply** updates the parent draft; parent **Save** writes the config. See
 
 Use the default **`enterprise`** mode for the quick start and relationship examples. It generates CQRS feature slices with MediatR.
 
-**`simple`** is intended to generate direct CRUD services. Current simple output can fail to compile with missing generated application types (`CS0246`), even without relationships. Use `enterprise` if you need a verified build.
+**`simple`** generates direct CRUD services instead of MediatR handlers. The generator's .NET build regression covers the relationship example, the same example without relationships, and the simple Value Object example.
+
+## Configuration example
+
+A string value object can declare examples that must agree with its validation rules. For instance, a product name constrained to 3–100 characters using letters, numbers, spaces, periods, apostrophes, or hyphens can use:
+
+```json
+{
+  "validExample": "Product Prime",
+  "invalidExample": "***"
+}
+```
+
+See the complete [JSON configuration](docs/configuration.md) for where to declare a value object and reference it from a field.
 
 ## Documentation
 
@@ -86,6 +99,8 @@ Use the default **`enterprise`** mode for the quick start and relationship examp
 ## Current limitations
 
 - JSON is the only input format. Nested or composed value objects are not supported.
-- Relationship edges are scoped to one service. See the [support table](docs/relationships.md) for one-to-one and many-to-many limitations.
+- Relationship edges are scoped to one service. There is no one-to-one edge and no many-to-many edge. See the [support table](docs/relationships.md) for the explicit junction-entity pattern.
 - Docker files, vendor-specific telemetry exporters, and request idempotency keys are not generated.
 - Deployment, credential management, and production database migration review remain your responsibility.
+
+For historical context, [v0.4.1 was a hardening release](RELEASE.md#v041-hardening-validation): it did not expand the supported relationship types.

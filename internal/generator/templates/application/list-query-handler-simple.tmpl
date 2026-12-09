@@ -2,6 +2,7 @@ using ErrorOr;
 using {{ .Service.Name }}.Application.Common;
 using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Dtos;
 using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Interfaces;
+using {{ .Service.Name }}.Domain.Entities;
 
 namespace {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Services;
 
@@ -17,6 +18,5 @@ public sealed class List{{ .Entity.PluralName }}Service(I{{ .Entity.Name }}Repos
     private static {{ .Entity.Name }}Dto ToDto(EntitySnapshot<{{ .Entity.Name }}> snapshot) => new(
 {{ range $index, $field := .Entity.Fields }}{{ if $index }},
 {{ end }}        snapshot.Entity.{{ $field.ValueAccess }}{{ end }}{{ range .Entity.RelationshipScalarFields }},
-        snapshot.Entity.{{ .ValueAccess }}{{ end }},
-        snapshot.ConcurrencyToken);
+        snapshot.Entity.{{ .ValueAccess }}{{ end }});
 }

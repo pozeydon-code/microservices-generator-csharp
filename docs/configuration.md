@@ -21,6 +21,7 @@
             "required": true,
             "minLength": 3,
             "maxLength": 100,
+            "pattern": "^[A-Za-z0-9 .'-]+$",
             "validExample": "Product Prime",
             "invalidExample": "***"
           }

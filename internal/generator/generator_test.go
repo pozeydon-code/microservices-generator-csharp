@@ -1999,7 +1999,7 @@ func locateDotnet(t *testing.T) string {
 	return dotnet
 }
 
-func runDotnetRuntimeCommand(t *testing.T, dotnet string, workspace generatedWorkspace, args ...string) {
+func runDotnetRuntimeCommand(t *testing.T, dotnet string, workspace generatedWorkspace, args ...string) string {
 	t.Helper()
 	cmd := exec.Command(dotnet, args...)
 	cmd.Dir = workspace.dir
@@ -2007,6 +2007,7 @@ func runDotnetRuntimeCommand(t *testing.T, dotnet string, workspace generatedWor
 	if err != nil {
 		t.Fatalf("dotnet %s failed: %v\nworking directory: %s\nsolution: %s\noutput:\n%s", strings.Join(args, " "), err, workspace.dir, workspace.solutionName, output)
 	}
+	return string(output)
 }
 
 func writeGeneratedFiles(t *testing.T, outputDir string, files []GeneratedFile) {

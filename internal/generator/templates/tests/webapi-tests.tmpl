@@ -5,28 +5,32 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using {{ .Service.Name }}.Application.Common;
-using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Commands.Create;
+{{ if eq .Service.GenerationMode "simple" }}using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Interfaces;
+using {{ .Service.Name }}.Domain.Entities;
+using Domain{{ .Entity.Name }} = {{ .Service.Name }}.Domain.Entities.{{ .Entity.Name }};
+{{ if .Entity.HasValueObjectFields }}using {{ .Service.Name }}.Domain.ValueObjects;
+{{ end }}{{ else }}using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Commands.Create;
 using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Commands.Delete;
 using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Commands.Update;
-using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Dtos;
-using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Queries.GetById;
+{{ end }}using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Dtos;
+{{ if ne .Service.GenerationMode "simple" }}using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Queries.GetById;
 using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Queries.List;
-using {{ .Service.Name }}.WebApi.Tests;
-using ErrorOr;
+{{ end }}using {{ .Service.Name }}.WebApi.Tests;
+{{ if ne .Service.GenerationMode "simple" }}using ErrorOr;
 using MediatR;
-using Xunit;
+{{ end }}using Xunit;
 
 namespace {{ .Service.Name }}.IntegrationTests.WebApi.{{ .Entity.FeatureName }};
 
 public sealed class {{ .Entity.Name }}EndpointsTests
 {
-    private static readonly string[] ExpectedValidationErrorKeys = [{{ range $index, $field := .Entity.ValueObjectFields }}{{ if $index }}, {{ end }}"{{ .CamelName }}"{{ end }}];
+{{ if ne .Service.GenerationMode "simple" }}    private static readonly string[] ExpectedValidationErrorKeys = [{{ range $index, $field := .Entity.ValueObjectFields }}{{ if $index }}, {{ end }}"{{ .CamelName }}"{{ end }}];
     private static readonly {{ .Entity.Name }}Dto Item = new(
 {{ range .Entity.Fields }}        {{ .Name }}: {{ if eq .Name "Id" }}Guid.Parse("11111111-1111-1111-1111-111111111111"){{ else }}{{ .SampleValue }}{{ end }},
 {{ end }}{{ range .Entity.RelationshipScalarFields }}        {{ .Name }}: {{ .SampleValue }},
 {{ end }}        ConcurrencyToken: ValidToken);
 
-    [Fact]
+{{ end }}    [Fact]
     public async Task CrudRoutesRequireAuthentication()
     {
         await using var factory = new TestWebApiFactory();
@@ -38,7 +42,7 @@ public sealed class {{ .Entity.Name }}EndpointsTests
     [Fact]
     public async Task AuthorizedListAndGetMapSuccessAndNotFound()
     {
-        await using var factory = CreateFactory();
+        await using var factory = CreateFactory({{ if eq .Service.GenerationMode "simple" }}out var id{{ end }});
         using var client = factory.CreateAuthenticatedClient();
 
         var pageResponse = await client.GetAsync("/{{ .Entity.Route }}?page=1&pageSize=20");
@@ -47,7 +51,7 @@ public sealed class {{ .Entity.Name }}EndpointsTests
         Assert.NotNull(page);
         Assert.Single(page.Items);
 
-        var getResponse = await client.GetAsync("/{{ .Entity.Route }}/11111111-1111-1111-1111-111111111111");
+        var getResponse = await client.GetAsync({{ if eq .Service.GenerationMode "simple" }}${{ end }}"/{{ .Entity.Route }}/{{ if eq .Service.GenerationMode "simple" }}{id}{{ else }}11111111-1111-1111-1111-111111111111{{ end }}");
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/{{ .Entity.Route }}/22222222-2222-2222-2222-222222222222")).StatusCode);
     }
@@ -55,50 +59,63 @@ public sealed class {{ .Entity.Name }}EndpointsTests
     [Fact]
     public async Task AuthorizedCreateReturnsCreatedLocationAndBody()
     {
-        await using var factory = CreateFactory();
+        await using var factory = CreateFactory({{ if eq .Service.GenerationMode "simple" }}out _{{ end }});
         using var client = factory.CreateAuthenticatedClient();
         var request = new Create{{ .Entity.Name }}Request { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}};
 
         var response = await client.PostAsJsonAsync("/{{ .Entity.Route }}", request);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.Equal("https://localhost/{{ .Entity.Route }}/11111111-1111-1111-1111-111111111111", response.Headers.Location!.ToString());
-        var created = await response.Content.ReadFromJsonAsync<{{ .Entity.Name }}Dto>();
+{{ if eq .Service.GenerationMode "simple" }}{{ else }}        Assert.Equal("https://localhost/{{ .Entity.Route }}/11111111-1111-1111-1111-111111111111", response.Headers.Location!.ToString());
+{{ end }}        var created = await response.Content.ReadFromJsonAsync<{{ .Entity.Name }}Dto>();
         Assert.NotNull(created);
 {{ range .Entity.NonIDFields }}        Assert.True(EqualityComparer<{{ .ContractType }}>.Default.Equals(request.{{ .Name }}, created.{{ .Name }}));
 {{ end }}{{ range .Entity.RelationshipScalarFields }}        Assert.True(EqualityComparer<{{ .ContractType }}>.Default.Equals(request.{{ .Name }}, created.{{ .Name }}));
-{{ end }}        Assert.Equal(ValidToken, created.ConcurrencyToken);
+{{ end }}{{ if eq .Service.GenerationMode "simple" }}        Assert.NotEqual(Guid.Empty, created.Id);
+        Assert.Equal($"https://localhost/{{ .Entity.Route }}/{created.Id}", response.Headers.Location!.ToString());{{ else }}        Assert.Equal(ValidToken, created.ConcurrencyToken);{{ end }}
     }
 
-{{ if .Entity.HasValueObjectFields }}    [Fact]
+{{ if eq .Service.GenerationMode "simple" }}{{ $entity := .Entity }}{{ range $invalid := .Entity.ValueObjectFields }}    [Fact]
+    public async Task AuthorizedCreateAndUpdateMapInvalid{{ $invalid.Name }}ToProblemDetails()
+    {
+        await using var factory = CreateFactory(out var id);
+        using var client = factory.CreateAuthenticatedClient();
+        var createResponse = await client.PostAsJsonAsync("/{{ $entity.Route }}", new Create{{ $entity.Name }}Request { {{ range $entity.NonIDFields }}{{ .Name }} = {{ if eq .Name $invalid.Name }}{{ .InvalidValue }}{{ else }}{{ .SampleValue }}{{ end }}, {{ end }}{{ range $entity.RelationshipScalarFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}});
+        var updateResponse = await client.PutAsJsonAsync($"/{{ $entity.Route }}/{id}", new Update{{ $entity.Name }}Request { {{ range $entity.NonIDFields }}{{ .Name }} = {{ if eq .Name $invalid.Name }}{{ .InvalidValue }}{{ else }}{{ .SampleValue }}{{ end }}, {{ end }}{{ range $entity.RelationshipScalarFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}ConcurrencyToken = ValidToken });
+
+        await AssertValidationProblem(createResponse, ["{{ $invalid.CamelName }}"]);
+        await AssertValidationProblem(updateResponse, ["{{ $invalid.CamelName }}"]);
+    }
+
+{{ end }}{{ else }}{{ if .Entity.HasValueObjectFields }}    [Fact]
     public async Task AuthorizedCreateAndUpdateMapValidationToProblemDetails()
     {
-        await using var factory = CreateFactory();
+        await using var factory = CreateFactory({{ if eq .Service.GenerationMode "simple" }}out var id{{ end }});
         using var client = factory.CreateAuthenticatedClient();
         var createResponse = await client.PostAsJsonAsync("/{{ .Entity.Route }}", new Create{{ .Entity.Name }}Request { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ if .IsValueObject }}{{ .InvalidValue }}{{ else }}{{ .SampleValue }}{{ end }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}});
-        var updateResponse = await client.PutAsJsonAsync("/{{ .Entity.Route }}/11111111-1111-1111-1111-111111111111", new Update{{ .Entity.Name }}Request { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ if .IsValueObject }}{{ .InvalidValue }}{{ else }}{{ .SampleValue }}{{ end }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}ConcurrencyToken = ValidToken });
+        var updateResponse = await client.PutAsJsonAsync({{ if eq .Service.GenerationMode "simple" }}${{ end }}"/{{ .Entity.Route }}/{{ if eq .Service.GenerationMode "simple" }}{id}{{ else }}11111111-1111-1111-1111-111111111111{{ end }}", new Update{{ .Entity.Name }}Request { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ if .IsValueObject }}{{ .InvalidValue }}{{ else }}{{ .SampleValue }}{{ end }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}ConcurrencyToken = ValidToken });
 
         await AssertValidationProblem(createResponse, ExpectedValidationErrorKeys);
         await AssertValidationProblem(updateResponse, ExpectedValidationErrorKeys);
     }
 
-{{ end }}    [Fact]
+{{ end }}{{ end }}    [Fact]
     public async Task AuthorizedUpdateMapsSuccessNotFoundConflictAndRequestValues()
     {
-        await using var factory = CreateFactory();
+        await using var factory = CreateFactory({{ if eq .Service.GenerationMode "simple" }}out var id{{ end }});
         using var client = factory.CreateAuthenticatedClient();
         var request = new Update{{ .Entity.Name }}Request { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }}ConcurrencyToken = ValidToken };
 
-        var response = await client.PutAsJsonAsync("/{{ .Entity.Route }}/11111111-1111-1111-1111-111111111111", request);
+        var response = await client.PutAsJsonAsync({{ if eq .Service.GenerationMode "simple" }}${{ end }}"/{{ .Entity.Route }}/{{ if eq .Service.GenerationMode "simple" }}{id}{{ else }}11111111-1111-1111-1111-111111111111{{ end }}", request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var updated = await response.Content.ReadFromJsonAsync<{{ .Entity.Name }}Dto>();
         Assert.NotNull(updated);
 {{ range .Entity.NonIDFields }}        Assert.True(EqualityComparer<{{ .ContractType }}>.Default.Equals(request.{{ .Name }}, updated.{{ .Name }}));
 {{ end }}{{ range .Entity.RelationshipScalarFields }}        Assert.True(EqualityComparer<{{ .ContractType }}>.Default.Equals(request.{{ .Name }}, updated.{{ .Name }}));
-{{ end }}        Assert.Equal(ValidToken, updated.ConcurrencyToken);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/{{ .Entity.Route }}/22222222-2222-2222-2222-222222222222", request)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync("/{{ .Entity.Route }}/33333333-3333-3333-3333-333333333333", request)).StatusCode);
+{{ end }}{{ if eq .Service.GenerationMode "simple" }}{{ else }}        Assert.Equal(ValidToken, updated.ConcurrencyToken);
+{{ end }}        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/{{ .Entity.Route }}/22222222-2222-2222-2222-222222222222", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, {{ if eq .Service.GenerationMode "simple" }}(await client.PutAsJsonAsync($"/{{ .Entity.Route }}/{id}", request with { ConcurrencyToken = "stale-token" })){{ else }}(await client.PutAsJsonAsync("/{{ .Entity.Route }}/33333333-3333-3333-3333-333333333333", request)){{ end }}.StatusCode);
     }
 
     [Theory]
@@ -107,9 +124,9 @@ public sealed class {{ .Entity.Name }}EndpointsTests
     [InlineData("stale-token", HttpStatusCode.Conflict)]
     public async Task AuthorizedUpdateMapsConcurrencyTokenOutcomes(string token, HttpStatusCode expectedStatus)
     {
-        await using var factory = CreateFactory();
+        await using var factory = CreateFactory({{ if eq .Service.GenerationMode "simple" }}out var id{{ end }});
         using var client = factory.CreateAuthenticatedClient();
-        var response = await client.PutAsJsonAsync("/{{ .Entity.Route }}/11111111-1111-1111-1111-111111111111", new Update{{ .Entity.Name }}Request { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }}ConcurrencyToken = token });
+        var response = await client.PutAsJsonAsync({{ if eq .Service.GenerationMode "simple" }}${{ end }}"/{{ .Entity.Route }}/{{ if eq .Service.GenerationMode "simple" }}{id}{{ else }}11111111-1111-1111-1111-111111111111{{ end }}", new Update{{ .Entity.Name }}Request { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }}ConcurrencyToken = token });
 
         Assert.Equal(expectedStatus, response.StatusCode);
         if (token == "unknown-token")
@@ -124,13 +141,13 @@ public sealed class {{ .Entity.Name }}EndpointsTests
     [Fact]
     public async Task AuthorizedDeleteMapsNoContentNotFoundConflictAndInvalidToken()
     {
-        await using var factory = CreateFactory();
+        await using var factory = CreateFactory({{ if eq .Service.GenerationMode "simple" }}out var id{{ end }});
         using var client = factory.CreateAuthenticatedClient();
         var route = "/{{ .Entity.Route }}";
 
-        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"{route}/11111111-1111-1111-1111-111111111111?concurrencyToken=stale-token")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"{route}/11111111-1111-1111-1111-111111111111?concurrencyToken=bad-token")).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{route}/11111111-1111-1111-1111-111111111111?concurrencyToken={Uri.EscapeDataString(ValidToken)}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"{route}/{{ if eq .Service.GenerationMode "simple" }}{id}{{ else }}11111111-1111-1111-1111-111111111111{{ end }}?concurrencyToken=stale-token")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"{route}/{{ if eq .Service.GenerationMode "simple" }}{id}{{ else }}11111111-1111-1111-1111-111111111111{{ end }}?concurrencyToken=bad-token")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{route}/{{ if eq .Service.GenerationMode "simple" }}{id}{{ else }}11111111-1111-1111-1111-111111111111{{ end }}?concurrencyToken={Uri.EscapeDataString(ValidToken)}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"{route}/22222222-2222-2222-2222-222222222222?concurrencyToken={Uri.EscapeDataString(ValidToken)}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"{route}/33333333-3333-3333-3333-333333333333?concurrencyToken=bad-token")).StatusCode);
     }
@@ -158,7 +175,60 @@ public sealed class {{ .Entity.Name }}EndpointsTests
 
     private const string ValidToken = "token-v1";
 
-    private static TestWebApiFactory CreateFactory() => new(builder => builder.ConfigureTestServices(services =>
+{{ if eq .Service.GenerationMode "simple" }}    internal static TestWebApiFactory CreateFactory(out Guid id, Action? onCancellation = null)
+    {
+        var item = Domain{{ .Entity.Name }}.Create(new {{ .Entity.Name }}State
+        {
+{{ range .Entity.NonIDFields }}            {{ .Name }} = {{ .DomainSampleValue }},
+{{ end }}{{ range .Entity.RelationshipScalarFields }}            {{ .Name }} = {{ .DomainSampleValue }},
+{{ end }}        });
+        id = item.Id;
+
+        return new TestWebApiFactory(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddScoped(_ => new TestPersistence(item, onCancellation));
+            services.AddScoped<I{{ .Entity.Name }}Repository>(provider => provider.GetRequiredService<TestPersistence>());
+            services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<TestPersistence>());
+        }));
+    }
+
+    private sealed class TestPersistence(Domain{{ .Entity.Name }} item, Action? onCancellation) : I{{ .Entity.Name }}Repository, IUnitOfWork
+    {
+        private bool conflictOnSave;
+
+        public async Task<(IReadOnlyList<EntitySnapshot<Domain{{ .Entity.Name }}>> Items, int TotalCount)> ListAsync(int skip, int take, CancellationToken cancellationToken)
+        {
+            if (onCancellation is not null)
+            {
+                using var registration = cancellationToken.Register(onCancellation);
+                await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+                throw new InvalidOperationException("Timeout test should cancel before completion.");
+            }
+
+            return (skip == 0 && take > 0 ? [new(item, ValidToken)] : [], 1);
+        }
+
+        public Task<EntitySnapshot<Domain{{ .Entity.Name }}>?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult<EntitySnapshot<Domain{{ .Entity.Name }}>?>(id == item.Id ? new(item, ValidToken) : null);
+
+        public Task AddAsync(Domain{{ .Entity.Name }} entity, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<MutationPreparationStatus> UpdateAsync(Domain{{ .Entity.Name }} entity, string concurrencyToken, CancellationToken cancellationToken) =>
+            PrepareAsync(concurrencyToken);
+
+        public Task<MutationPreparationStatus> DeleteAsync(Domain{{ .Entity.Name }} entity, string concurrencyToken, CancellationToken cancellationToken) =>
+            PrepareAsync(concurrencyToken);
+
+        private Task<MutationPreparationStatus> PrepareAsync(string token)
+        {
+            conflictOnSave = token == "stale-token";
+            return Task.FromResult(conflictOnSave || token == ValidToken ? MutationPreparationStatus.Prepared : MutationPreparationStatus.InvalidToken);
+        }
+
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken) =>
+            conflictOnSave ? Task.FromException<int>(new ConcurrencyConflictException()) : Task.FromResult(1);
+    }
+{{ else }}    private static TestWebApiFactory CreateFactory() => new(builder => builder.ConfigureTestServices(services =>
     {
         services.AddScoped<IRequestHandler<List{{ .Entity.Name }}Query, ErrorOr<PagedResult<{{ .Entity.Name }}Dto>>>, FakeList{{ .Entity.Name }}QueryHandler>();
         services.AddScoped<IRequestHandler<Get{{ .Entity.Name }}ByIdQuery, ErrorOr<{{ .Entity.Name }}Dto>>, FakeGet{{ .Entity.Name }}ByIdQueryHandler>();
@@ -215,4 +285,4 @@ public sealed class {{ .Entity.Name }}EndpointsTests
             return Task.FromResult<ErrorOr<Deleted>>(Result.Deleted);
         }
     }
-}
+{{ end }}}

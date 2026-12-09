@@ -38,7 +38,7 @@ Open **Preview** to see the output directory, generation action, and planned fil
 
 In a child editor (including validation Rules), **Apply** or Ctrl+S updates the parent draft without writing the config. Esc or **Cancel** discards the child changes and returns to the parent. Use **Save** or Ctrl+S in the active manager to persist its draft. The dashboard shows the saved model; it does not stage or persist a separate global draft.
 
-In **Project → Generation mode**, keep `enterprise` for the supported quickstart. See [generation modes](../README.md#generation-modes) for the known `simple` build issue. In **Entities**, use **Fields** on a saved entity to add primitive properties such as `string`, `int`, or `Guid`. Use **Value Objects** for reusable validated types. **Delete** is a separate action.
+In **Project → Generation mode**, keep `enterprise` to match the quickstart. See [generation modes](../README.md#generation-modes) to compare `enterprise` and `simple`. In **Entities**, use **Fields** on a saved entity to add primitive properties such as `string`, `int`, or `Guid`. Use **Value Objects** for reusable validated types. **Delete** is a separate action.
 
 In **Services**, open a row’s **Connection** cell to replace its connection string. The editor masks text and does not display the stored value. Apply an empty field to clear it, or press Esc to leave it unchanged; then use the parent **Save** to persist. `microgen.json` and generated `appsettings*.json` still support plaintext connection strings and are not secret stores. For real credentials, use the runtime `ConnectionStrings__DefaultConnection` environment variable instead.
 

@@ -9,7 +9,7 @@ public sealed class {{ .Name }}ArchitectureTests
     public void RuntimeAssemblyReferencesFollowCleanArchitectureBoundaries()
     {
         var domain = typeof({{ .Name }}.Domain.Entities.{{ (index .Entities 0).Name }}).Assembly;
-        var application = typeof({{ .Name }}.Application.{{ (index .Entities 0).FeatureName }}.Commands.Create.Create{{ (index .Entities 0).Name }}Command).Assembly;
+        var application = typeof({{ if eq .GenerationMode "simple" }}{{ .Name }}.Application.ApplicationAssemblyReference{{ else }}{{ .Name }}.Application.{{ (index .Entities 0).FeatureName }}.Commands.Create.Create{{ (index .Entities 0).Name }}Command{{ end }}).Assembly;
         var webApi = typeof({{ .Name }}.WebApi.Controllers.{{ (index .Entities 0).FeatureName }}.{{ (index .Entities 0).Name }}Controller).Assembly;
         var infrastructure = typeof({{ .Name }}.Infrastructure.DependencyInjection).Assembly;
         var webApiCompositionRoot = typeof(Program).Assembly;
@@ -21,7 +21,21 @@ public sealed class {{ .Name }}ArchitectureTests
         AssertReferencesOnly(webApiCompositionRoot, [application.GetName().Name!, infrastructure.GetName().Name!]);
     }
 
-    [Fact]
+{{ if eq .GenerationMode "simple" }}    [Fact]
+    public void FeaturesUseDirectCrudServices()
+    {
+        var root = FindSolutionRoot();
+{{ range .Entities }}        AssertSourceContains(root, "src/{{ $.ApplicationProject.Directory }}/{{ .FeatureName }}", [
+            "class Create{{ .Name }}Service(",
+            "class List{{ .PluralName }}Service(",
+            "class Get{{ .Name }}ByIdService(",
+            "class Update{{ .Name }}Service(",
+            "class Delete{{ .Name }}Service("
+        ]);
+        AssertSourceDoesNotContain(root, "src/{{ $.ApplicationProject.Directory }}/{{ .FeatureName }}", ["IRequestHandler<", "I{{ .Name }}UseCases", "{{ .Name }}UseCases"]);
+{{ end }}    }
+
+{{ else }}    [Fact]
     public void FeaturesUseMediatRAndDoNotExposeLegacyApplicationServices()
     {
         var root = FindSolutionRoot();
@@ -35,7 +49,7 @@ public sealed class {{ .Name }}ArchitectureTests
         AssertSourceDoesNotContain(root, "src/{{ $.ApplicationProject.Directory }}/{{ .FeatureName }}", ["I{{ .Name }}UseCases", "{{ .Name }}UseCases"]);
 {{ end }}    }
 
-    [Fact]
+{{ end }}    [Fact]
     public void ProjectFilesDeclareExactReferencesAndAllowedFrameworks()
     {
         var root = FindSolutionRoot();

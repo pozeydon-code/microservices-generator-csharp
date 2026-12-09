@@ -4,10 +4,11 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using {{ .Name }}.Application.Common;
 using {{ .Name }}.Application.{{ (index .Entities 0).FeatureName }}.Dtos;
-using {{ .Name }}.Application.{{ (index .Entities 0).FeatureName }}.Queries.List;
+{{ if eq .GenerationMode "simple" }}using {{ .Name }}.IntegrationTests.WebApi.{{ (index .Entities 0).FeatureName }};
+{{ else }}using {{ .Name }}.Application.{{ (index .Entities 0).FeatureName }}.Queries.List;
 using ErrorOr;
 using MediatR;
-using Xunit;
+{{ end }}using Xunit;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
 
@@ -18,9 +19,10 @@ public sealed class AuthenticationTests
     [Fact]
     public async Task ValidBearerGetsExpectedSuccessfulCrudBody()
     {
-        await using var factory = new TestWebApiFactory(builder => builder.ConfigureTestServices(services =>
+{{ if eq .GenerationMode "simple" }}        await using var factory = {{ (index .Entities 0).Name }}EndpointsTests.CreateFactory(out var id);
+{{ else }}        await using var factory = new TestWebApiFactory(builder => builder.ConfigureTestServices(services =>
             services.AddScoped<IRequestHandler<List{{ (index .Entities 0).Name }}Query, ErrorOr<PagedResult<{{ (index .Entities 0).Name }}Dto>>>, AuthList{{ (index .Entities 0).Name }}QueryHandler>()));
-        using var client = factory.CreateAuthenticatedClient();
+{{ end }}        using var client = factory.CreateAuthenticatedClient();
         var response = await client.GetAsync("/{{ (index .Entities 0).Route }}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<PagedResult<{{ (index .Entities 0).Name }}Dto>>();
@@ -29,11 +31,11 @@ public sealed class AuthenticationTests
         Assert.Equal(20, body.PageSize);
         Assert.Equal(1, body.TotalCount);
         var item = Assert.Single(body.Items);
-        Assert.Equal(Guid.Parse("11111111-1111-1111-1111-111111111111"), item.Id);
+        Assert.Equal({{ if eq .GenerationMode "simple" }}id, item.Id{{ else }}Guid.Parse("11111111-1111-1111-1111-111111111111"), item.Id{{ end }});
 {{ range (index .Entities 0).NonIDFields }}        Assert.True(EqualityComparer<{{ .ContractType }}>.Default.Equals({{ .SampleValue }}, item.{{ .Name }}));
 {{ end }}{{ range (index .Entities 0).RelationshipScalarFields }}        Assert.True(EqualityComparer<{{ .ContractType }}>.Default.Equals({{ .SampleValue }}, item.{{ .Name }}));
-{{ end }}        Assert.Equal("token-v1", item.ConcurrencyToken);
-    }
+{{ end }}{{ if eq .GenerationMode "simple" }}{{ else }}        Assert.Equal("token-v1", item.ConcurrencyToken);
+{{ end }}    }
 
     [Theory]
     [InlineData(null)]
@@ -87,16 +89,18 @@ public sealed class AuthenticationTests
     [Fact]
     public async Task SlowUseCaseTriggersRequestTimeoutAndCancellation()
     {
-        SlowList{{ (index .Entities 0).Name }}QueryHandler.CancellationObserved = false;
+{{ if eq .GenerationMode "simple" }}        var cancellationObserved = false;
+        await using var factory = {{ (index .Entities 0).Name }}EndpointsTests.CreateFactory(out _, () => cancellationObserved = true);
+{{ else }}        SlowList{{ (index .Entities 0).Name }}QueryHandler.CancellationObserved = false;
         await using var factory = new TestWebApiFactory(builder => builder.ConfigureTestServices(services =>
             services.AddScoped<IRequestHandler<List{{ (index .Entities 0).Name }}Query, ErrorOr<PagedResult<{{ (index .Entities 0).Name }}Dto>>>, SlowList{{ (index .Entities 0).Name }}QueryHandler>()));
-        using var client = factory.CreateAuthenticatedClient();
+{{ end }}        using var client = factory.CreateAuthenticatedClient();
         var started = DateTimeOffset.UtcNow;
         var response = await client.GetAsync("/{{ (index .Entities 0).Route }}");
         var elapsed = DateTimeOffset.UtcNow - started;
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.True(elapsed < TimeSpan.FromSeconds(20));
-        Assert.True(SlowList{{ (index .Entities 0).Name }}QueryHandler.CancellationObserved);
+        Assert.True({{ if eq .GenerationMode "simple" }}cancellationObserved);{{ else }}SlowList{{ (index .Entities 0).Name }}QueryHandler.CancellationObserved);{{ end }}
         var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
         Assert.NotNull(problem);
         Assert.True(problem.ContainsKey("status"));
@@ -124,7 +128,7 @@ public sealed class AuthenticationTests
         Assert.Equal(HttpStatusCode.OK, defaultResponse.StatusCode);
     }
 
-    private sealed class AuthList{{ (index .Entities 0).Name }}QueryHandler : IRequestHandler<List{{ (index .Entities 0).Name }}Query, ErrorOr<PagedResult<{{ (index .Entities 0).Name }}Dto>>>
+{{ if eq .GenerationMode "simple" }}{{ else }}    private sealed class AuthList{{ (index .Entities 0).Name }}QueryHandler : IRequestHandler<List{{ (index .Entities 0).Name }}Query, ErrorOr<PagedResult<{{ (index .Entities 0).Name }}Dto>>>
     {
         private static readonly {{ (index .Entities 0).Name }}Dto Item = new(
 {{ range (index .Entities 0).Fields }}            {{ .Name }}: {{ if eq .Name "Id" }}Guid.Parse("11111111-1111-1111-1111-111111111111"){{ else }}{{ .SampleValue }}{{ end }},
@@ -151,4 +155,4 @@ public sealed class AuthenticationTests
             throw new InvalidOperationException("Timeout test should cancel before completion.");
         }
     }
-}
+{{ end }}}

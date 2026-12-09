@@ -19,21 +19,27 @@ public sealed class Update{{ .Entity.Name }}Service(I{{ .Entity.Name }}Repositor
         }
 
 {{ range .Entity.NonIDFields }}{{ if .IsValueObject }}        var {{ .CamelName }}Result = {{ .DomainType }}.Create(request.{{ .Name }}, "{{ .CamelName }}");
-        if ({{ .CamelName }}Result.IsFailure)
+        if ({{ .CamelName }}Result.IsError)
         {
-            return {{ .CamelName }}Result.Errors.Select(e => Error.Validation(
-                code: e.Code,
-                description: e.Message,
-                metadata: new Dictionary<string, object> { ["field"] = e.Field ?? "{{ .CamelName }}" })).ToList();
+            return {{ .CamelName }}Result.Errors;
         }
 
-{{ end }}{{ end }}        snapshot.Entity.Update(new {{ .Entity.Name }}State
+{{ end }}{{ end }}        if (string.IsNullOrWhiteSpace(request.ConcurrencyToken))
         {
-{{ range .Entity.NonIDFields }}            {{ .Name }} = {{ if .IsValueObject }}{{ .CamelName }}Result.Value{{ else }}request.{{ .Name }}{{ end }},
+            return Error.Validation(code: "ConcurrencyToken.Required", description: "Concurrency token is required.", metadata: new Dictionary<string, object> { ["field"] = "concurrencyToken" });
+        }
+
+        snapshot.Entity.Update(new {{ .Entity.Name }}State
+        {
+{{ range .Entity.NonIDFields }}            {{ .Name }} = {{ if .IsValueObject }}{{ .CamelName }}Result.Value!{{ else }}request.{{ .Name }}{{ end }},
 {{ end }}{{ range .Entity.RelationshipScalarFields }}            {{ .Name }} = request.{{ .Name }},
 {{ end }}        });
-        
-        await repository.UpdateAsync(snapshot.Entity, request.ConcurrencyToken, cancellationToken);
+
+        var status = await repository.UpdateAsync(snapshot.Entity, request.ConcurrencyToken, cancellationToken);
+        if (status == MutationPreparationStatus.InvalidToken)
+        {
+            return Error.Validation(code: "ConcurrencyToken.Invalid", description: "Invalid concurrency token.", metadata: new Dictionary<string, object> { ["field"] = "concurrencyToken" });
+        }
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -50,6 +56,5 @@ public sealed class Update{{ .Entity.Name }}Service(I{{ .Entity.Name }}Repositor
     private static {{ .Entity.Name }}Dto ToDto(EntitySnapshot<{{ .Entity.Name }}> snapshot) => new(
 {{ range $index, $field := .Entity.Fields }}{{ if $index }},
 {{ end }}        snapshot.Entity.{{ $field.ValueAccess }}{{ end }}{{ range .Entity.RelationshipScalarFields }},
-        snapshot.Entity.{{ .ValueAccess }}{{ end }},
-        snapshot.ConcurrencyToken);
+        snapshot.Entity.{{ .ValueAccess }}{{ end }});
 }

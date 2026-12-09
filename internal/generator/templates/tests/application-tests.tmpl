@@ -1,17 +1,18 @@
 using {{ .Service.Name }}.Application.Common;
-using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Commands.Create;
+{{ if eq .Service.GenerationMode "simple" }}using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Services;
+{{ else }}using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Commands.Create;
 using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Commands.Delete;
 using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Commands.Update;
-using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Dtos;
+{{ end }}using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Dtos;
 using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Interfaces;
-using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Queries.GetById;
+{{ if ne .Service.GenerationMode "simple" }}using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Queries.GetById;
 using {{ .Service.Name }}.Application.{{ .Entity.FeatureName }}.Queries.List;
-using {{ .Service.Name }}.Domain.Entities;
+{{ end }}using {{ .Service.Name }}.Domain.Entities;
 using Domain{{ .Entity.Name }} = {{ .Service.Name }}.Domain.Entities.{{ .Entity.Name }};
 {{ if .Entity.HasValueObjectFields }}using {{ .Service.Name }}.Domain.ValueObjects;
 {{ end }}
-using FluentValidation;
-using ErrorOr;
+{{ if ne .Service.GenerationMode "simple" }}using FluentValidation;
+{{ end }}using ErrorOr;
 using Xunit;
 
 namespace {{ .Service.Name }}.UnitTests.Application.{{ .Entity.FeatureName }};
@@ -19,14 +20,15 @@ namespace {{ .Service.Name }}.UnitTests.Application.{{ .Entity.FeatureName }};
 public sealed class {{ .Entity.Name }}ApplicationTests
 {
     [Fact]
-    public async Task CreateCommandHandlerPersistsEntityAndMapsSnapshot()
+    public async Task {{ if eq .Service.GenerationMode "simple" }}CreateServicePersistsEntityAndMapsResponse{{ else }}CreateCommandHandlerPersistsEntityAndMapsSnapshot{{ end }}()
     {
         var repository = new Fake{{ .Entity.Name }}Repository();
         var unitOfWork = new FakeUnitOfWork(repository);
-        var handler = new Create{{ .Entity.Name }}CommandHandler(repository, unitOfWork);
+        var handler = {{ if eq .Service.GenerationMode "simple" }}new Create{{ .Entity.Name }}Service{{ else }}new Create{{ .Entity.Name }}CommandHandler{{ end }}(repository, unitOfWork);
 
-        var result = await handler.Handle(new Create{{ .Entity.Name }}Command
-        {
+        var result = await {{ if eq .Service.GenerationMode "simple" }}handler.Execute(new Create{{ .Entity.Name }}Request
+{{ else }}handler.Handle(new Create{{ .Entity.Name }}Command
+{{ end }}        {
 {{ range .Entity.NonIDFields }}            {{ .Name }} = {{ .SampleValue }},
 {{ end }}{{ range .Entity.RelationshipScalarFields }}            {{ .Name }} = {{ .SampleValue }},
 {{ end }}        }, CancellationToken.None);
@@ -38,10 +40,42 @@ public sealed class {{ .Entity.Name }}ApplicationTests
         Assert.NotEqual(Guid.Empty, created.Id);
 {{ range .Entity.NonIDFields }}        {{ .Assertion }}
 {{ end }}{{ range .Entity.RelationshipScalarFields }}        {{ .Assertion }}
-{{ end }}        Assert.Equal("token-v1", created.ConcurrencyToken);
+{{ end }}{{ if ne .Service.GenerationMode "simple" }}        Assert.Equal("token-v1", created.ConcurrencyToken);
+{{ end }}    }
+
+{{ if eq .Service.GenerationMode "simple" }}{{ $entity := .Entity }}{{ range $invalid := .Entity.ValueObjectFields }}    [Fact]
+    public async Task CreateAndUpdateServicesRejectInvalid{{ $invalid.Name }}WithoutSaving()
+    {
+        var repository = new Fake{{ $entity.Name }}Repository();
+        var entity = Domain{{ $entity.Name }}.Create(new {{ $entity.Name }}State { {{ range $entity.NonIDFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }}{{ range $entity.RelationshipScalarFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }} });
+        repository.Items.Add(entity);
+        var unitOfWork = new FakeUnitOfWork(repository);
+        var create = await new Create{{ $entity.Name }}Service(repository, unitOfWork).Execute(new Create{{ $entity.Name }}Request { {{ range $entity.NonIDFields }}{{ .Name }} = {{ if eq .Name $invalid.Name }}{{ .InvalidValue }}{{ else }}{{ .SampleValue }}{{ end }}, {{ end }}{{ range $entity.RelationshipScalarFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }} }, CancellationToken.None);
+        var update = await new Update{{ $entity.Name }}Service(repository, unitOfWork).Execute(entity.Id, new Update{{ $entity.Name }}Request { {{ range $entity.NonIDFields }}{{ .Name }} = {{ if eq .Name $invalid.Name }}{{ .InvalidValue }}{{ else }}{{ .SampleValue }}{{ end }}, {{ end }}{{ range $entity.RelationshipScalarFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}ConcurrencyToken = "token-v1" }, CancellationToken.None);
+
+        Assert.Contains(create.Errors, error => error.Code == "{{ $invalid.InvalidCode }}");
+        Assert.Contains(update.Errors, error => error.Code == "{{ $invalid.InvalidCode }}");
+        Assert.Equal(0, repository.AddCalls);
+        Assert.Equal(0, unitOfWork.SaveCalls);
     }
 
-    [Fact]
+{{ end }}    [Fact]
+    public async Task UpdateAndDeleteServicesRejectMissingConcurrencyTokenWithoutSaving()
+    {
+        var repository = new Fake{{ .Entity.Name }}Repository();
+        var entity = Domain{{ .Entity.Name }}.Create(new {{ .Entity.Name }}State { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }} });
+        repository.Items.Add(entity);
+        var unitOfWork = new FakeUnitOfWork(repository);
+        var update = await new Update{{ .Entity.Name }}Service(repository, unitOfWork).Execute(entity.Id, new Update{{ .Entity.Name }}Request { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}ConcurrencyToken = "" }, CancellationToken.None);
+        var delete = await new Delete{{ .Entity.Name }}Service(repository, unitOfWork).Execute(entity.Id, "", CancellationToken.None);
+
+        Assert.Equal("ConcurrencyToken.Required", update.FirstError.Code);
+        Assert.Equal("ConcurrencyToken.Required", delete.FirstError.Code);
+        Assert.Equal(0, unitOfWork.SaveCalls);
+        Assert.Single(repository.Items);
+    }
+
+{{ else }}    [Fact]
     public async Task CreateCommandValidatorAcceptsValidCommand()
     {
         var result = await new Create{{ .Entity.Name }}CommandValidator().ValidateAsync(new Create{{ .Entity.Name }}Command
@@ -120,19 +154,21 @@ public sealed class {{ .Entity.Name }}ApplicationTests
         Assert.Contains(result.Errors, error => error.ErrorCode == "ConcurrencyToken.Required");
     }
 
-    [Fact]
-    public async Task UpdateCommandHandlerPreservesIdentityValuesAndConcurrencyToken()
+{{ end }}    [Fact]
+    public async Task {{ if eq .Service.GenerationMode "simple" }}UpdateServicePreservesIdentityAndMapsUpdatedValues{{ else }}UpdateCommandHandlerPreservesIdentityValuesAndConcurrencyToken{{ end }}()
     {
         var repository = new Fake{{ .Entity.Name }}Repository();
         var entity = Domain{{ .Entity.Name }}.Create(new {{ .Entity.Name }}State { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }} });
         repository.Items.Add(entity);
         var unitOfWork = new FakeUnitOfWork(repository);
-        var handler = new Update{{ .Entity.Name }}CommandHandler(repository, unitOfWork);
+        var handler = {{ if eq .Service.GenerationMode "simple" }}new Update{{ .Entity.Name }}Service{{ else }}new Update{{ .Entity.Name }}CommandHandler{{ end }}(repository, unitOfWork);
 
-        var result = await handler.Handle(new Update{{ .Entity.Name }}Command
+        var result = await {{ if eq .Service.GenerationMode "simple" }}handler.Execute(entity.Id, new Update{{ .Entity.Name }}Request
+        {
+{{ else }}handler.Handle(new Update{{ .Entity.Name }}Command
         {
             Id = entity.Id,
-{{ range .Entity.NonIDFields }}            {{ .Name }} = {{ .UpdatedValue }},
+{{ end }}{{ range .Entity.NonIDFields }}            {{ .Name }} = {{ .UpdatedValue }},
 {{ end }}{{ range .Entity.RelationshipScalarFields }}            {{ .Name }} = {{ .UpdatedValue }},
 {{ end }}            ConcurrencyToken = "token-v1",
         }, CancellationToken.None);
@@ -142,22 +178,22 @@ public sealed class {{ .Entity.Name }}ApplicationTests
         Assert.Equal(entity.Id, result.Value.Id);
 {{ range .Entity.NonIDFields }}        Assert.True(EqualityComparer<{{ .ContractType }}>.Default.Equals({{ .UpdatedValue }}, result.Value.{{ .Name }}));
 {{ end }}{{ range .Entity.RelationshipScalarFields }}        Assert.True(EqualityComparer<{{ .ContractType }}>.Default.Equals({{ .UpdatedValue }}, result.Value.{{ .Name }}));
-{{ end }}        Assert.Equal("token-v2", result.Value.ConcurrencyToken);
+{{ end }}{{ if eq .Service.GenerationMode "simple" }}        Assert.Equal("token-v2", (await repository.GetByIdAsync(entity.Id, CancellationToken.None))!.ConcurrencyToken);{{ else }}        Assert.Equal("token-v2", result.Value.ConcurrencyToken);{{ end }}
     }
 
     [Fact]
-    public async Task UpdateCommandHandlerMapsNotFoundConflictAndInvalidToken()
+    public async Task {{ if eq .Service.GenerationMode "simple" }}UpdateServiceMapsNotFoundConflictAndInvalidToken{{ else }}UpdateCommandHandlerMapsNotFoundConflictAndInvalidToken{{ end }}()
     {
         var repository = new Fake{{ .Entity.Name }}Repository();
         var entity = Domain{{ .Entity.Name }}.Create(new {{ .Entity.Name }}State { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }} });
         repository.Items.Add(entity);
         var unitOfWork = new FakeUnitOfWork(repository);
-        var handler = new Update{{ .Entity.Name }}CommandHandler(repository, unitOfWork);
+        var handler = {{ if eq .Service.GenerationMode "simple" }}new Update{{ .Entity.Name }}Service{{ else }}new Update{{ .Entity.Name }}CommandHandler{{ end }}(repository, unitOfWork);
 
-        var missing = await handler.Handle(new Update{{ .Entity.Name }}Command { Id = Guid.NewGuid(), {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }} ConcurrencyToken = "token-v1" }, CancellationToken.None);
+        var missing = await {{ if eq .Service.GenerationMode "simple" }}handler.Execute(Guid.NewGuid(), new Update{{ .Entity.Name }}Request { {{ else -}}handler.Handle(new Update{{ .Entity.Name }}Command { Id = Guid.NewGuid(),{{ end }} {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .SampleValue }}, {{ end }} ConcurrencyToken = "token-v1" }, CancellationToken.None);
         unitOfWork.ConflictOnNextSave = true;
-        var conflict = await handler.Handle(new Update{{ .Entity.Name }}Command { Id = entity.Id, {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }} ConcurrencyToken = "token-v1" }, CancellationToken.None);
-        var invalid = await handler.Handle(new Update{{ .Entity.Name }}Command { Id = entity.Id, {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }} ConcurrencyToken = "unknown-token" }, CancellationToken.None);
+        var conflict = await {{ if eq .Service.GenerationMode "simple" }}handler.Execute(entity.Id, new Update{{ .Entity.Name }}Request { {{ else -}}handler.Handle(new Update{{ .Entity.Name }}Command { Id = entity.Id,{{ end }} {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }} ConcurrencyToken = "token-v1" }, CancellationToken.None);
+        var invalid = await {{ if eq .Service.GenerationMode "simple" }}handler.Execute(entity.Id, new Update{{ .Entity.Name }}Request { {{ else -}}handler.Handle(new Update{{ .Entity.Name }}Command { Id = entity.Id,{{ end }} {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .UpdatedValue }}, {{ end }} ConcurrencyToken = "unknown-token" }, CancellationToken.None);
 
         Assert.Equal(ErrorType.NotFound, missing.FirstError.Type);
         Assert.Equal(ErrorType.Conflict, conflict.FirstError.Type);
@@ -165,7 +201,7 @@ public sealed class {{ .Entity.Name }}ApplicationTests
         Assert.Equal("ConcurrencyToken.Invalid", invalid.FirstError.Code);
     }
 
-    [Fact]
+{{ if ne .Service.GenerationMode "simple" }}    [Fact]
     public async Task DeleteCommandValidatorRequiresConcurrencyToken()
     {
         var result = await new Delete{{ .Entity.Name }}CommandValidator().ValidateAsync(new Delete{{ .Entity.Name }}Command(Guid.NewGuid(), ""));
@@ -173,21 +209,21 @@ public sealed class {{ .Entity.Name }}ApplicationTests
         Assert.Contains(result.Errors, error => error.ErrorCode == "ConcurrencyToken.Required");
     }
 
-    [Fact]
-    public async Task DeleteCommandHandlerMapsNotFoundConflictInvalidTokenAndSuccess()
+{{ end }}    [Fact]
+    public async Task {{ if eq .Service.GenerationMode "simple" }}DeleteServiceMapsNotFoundConflictInvalidTokenAndSuccess{{ else }}DeleteCommandHandlerMapsNotFoundConflictInvalidTokenAndSuccess{{ end }}()
     {
         var repository = new Fake{{ .Entity.Name }}Repository();
         var entity = Domain{{ .Entity.Name }}.Create(new {{ .Entity.Name }}State { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }} });
         repository.Items.Add(entity);
         var unitOfWork = new FakeUnitOfWork(repository);
-        var handler = new Delete{{ .Entity.Name }}CommandHandler(repository, unitOfWork);
+        var handler = {{ if eq .Service.GenerationMode "simple" }}new Delete{{ .Entity.Name }}Service{{ else }}new Delete{{ .Entity.Name }}CommandHandler{{ end }}(repository, unitOfWork);
 
-        var missing = await handler.Handle(new Delete{{ .Entity.Name }}Command(Guid.NewGuid(), "token-v1"), CancellationToken.None);
-        var missingMalformed = await handler.Handle(new Delete{{ .Entity.Name }}Command(Guid.NewGuid(), "unknown-token"), CancellationToken.None);
+        var missing = await {{ if eq .Service.GenerationMode "simple" }}handler.Execute(Guid.NewGuid(), "token-v1", CancellationToken.None){{ else }}handler.Handle(new Delete{{ .Entity.Name }}Command(Guid.NewGuid(), "token-v1"), CancellationToken.None){{ end }};
+        var missingMalformed = await {{ if eq .Service.GenerationMode "simple" }}handler.Execute(Guid.NewGuid(), "unknown-token", CancellationToken.None){{ else }}handler.Handle(new Delete{{ .Entity.Name }}Command(Guid.NewGuid(), "unknown-token"), CancellationToken.None){{ end }};
         unitOfWork.ConflictOnNextSave = true;
-        var conflict = await handler.Handle(new Delete{{ .Entity.Name }}Command(entity.Id, "token-v1"), CancellationToken.None);
-        var invalid = await handler.Handle(new Delete{{ .Entity.Name }}Command(entity.Id, "unknown-token"), CancellationToken.None);
-        var deleted = await handler.Handle(new Delete{{ .Entity.Name }}Command(entity.Id, "token-v1"), CancellationToken.None);
+        var conflict = await {{ if eq .Service.GenerationMode "simple" }}handler.Execute(entity.Id, "token-v1", CancellationToken.None){{ else }}handler.Handle(new Delete{{ .Entity.Name }}Command(entity.Id, "token-v1"), CancellationToken.None){{ end }};
+        var invalid = await {{ if eq .Service.GenerationMode "simple" }}handler.Execute(entity.Id, "unknown-token", CancellationToken.None){{ else }}handler.Handle(new Delete{{ .Entity.Name }}Command(entity.Id, "unknown-token"), CancellationToken.None){{ end }};
+        var deleted = await {{ if eq .Service.GenerationMode "simple" }}handler.Execute(entity.Id, "token-v1", CancellationToken.None){{ else }}handler.Handle(new Delete{{ .Entity.Name }}Command(entity.Id, "token-v1"), CancellationToken.None){{ end }};
 
         Assert.Equal(ErrorType.NotFound, missing.FirstError.Type);
         Assert.Equal(ErrorType.NotFound, missingMalformed.FirstError.Type);
@@ -199,20 +235,20 @@ public sealed class {{ .Entity.Name }}ApplicationTests
     }
 
     [Fact]
-    public async Task ListAndGetByIdHandlersMapRepositorySnapshots()
+    public async Task {{ if eq .Service.GenerationMode "simple" }}ListAndGetByIdServicesMapRepositorySnapshots{{ else }}ListAndGetByIdHandlersMapRepositorySnapshots{{ end }}()
     {
         var repository = new Fake{{ .Entity.Name }}Repository();
         var entity = Domain{{ .Entity.Name }}.Create(new {{ .Entity.Name }}State { {{ range .Entity.NonIDFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }}{{ range .Entity.RelationshipScalarFields }}{{ .Name }} = {{ .DomainSampleValue }}, {{ end }} });
         repository.Items.Add(entity);
 
-        var page = await new List{{ .Entity.Name }}QueryHandler(repository).Handle(new List{{ .Entity.Name }}Query(1, 20), CancellationToken.None);
-        var item = await new Get{{ .Entity.Name }}ByIdQueryHandler(repository).Handle(new Get{{ .Entity.Name }}ByIdQuery(entity.Id), CancellationToken.None);
+        var page = await {{ if eq .Service.GenerationMode "simple" }}new List{{ .Entity.PluralName }}Service(repository).Execute(1, 20, CancellationToken.None){{ else }}new List{{ .Entity.Name }}QueryHandler(repository).Handle(new List{{ .Entity.Name }}Query(1, 20), CancellationToken.None){{ end }};
+        var item = await {{ if eq .Service.GenerationMode "simple" }}new Get{{ .Entity.Name }}ByIdService(repository).Execute(entity.Id, CancellationToken.None){{ else }}new Get{{ .Entity.Name }}ByIdQueryHandler(repository).Handle(new Get{{ .Entity.Name }}ByIdQuery(entity.Id), CancellationToken.None){{ end }};
 
         Assert.False(page.IsError);
         Assert.Single(page.Value.Items);
         Assert.False(item.IsError);
         Assert.Equal(entity.Id, item.Value.Id);
-        Assert.Equal("token-v1", item.Value.ConcurrencyToken);
+{{ if eq .Service.GenerationMode "simple" }}        Assert.Equal(entity.Id, page.Value.Items[0].Id);{{ else }}        Assert.Equal("token-v1", item.Value.ConcurrencyToken);{{ end }}
     }
 
     private sealed class Fake{{ .Entity.Name }}Repository : I{{ .Entity.Name }}Repository

@@ -2,7 +2,7 @@
 
 Declare relationships in `services[].relationships`. Both entities must be distinct and belong to that same service. The runnable examples below use the default `enterprise` mode.
 
-> The current `simple` output can fail to compile with `CS0246` for generated application types, even without relationships. Use `enterprise` for the examples below.
+> The examples below use `enterprise`. The generator's build regression also compiles the basic relationship example in `simple` mode.
 
 | Relationship | How to model it |
 | --- | --- |
