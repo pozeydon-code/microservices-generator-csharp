@@ -1,6 +1,17 @@
 # Terminal UI
 
-The terminal workspace edits the same JSON used by `microgen generate`. Start with an existing config so you can inspect the saved model before making changes:
+Run `microgen` with no arguments to open the launcher. It requires both stdin and stdout to be terminals; if either is redirected, the command prints usage to stderr and exits with status 2.
+
+![Microgen startup showing Open project, the config and output paths, and Open workspace and Cancel buttons](assets/microgen-launcher.png)
+
+*Captured from the real launcher in an 80×24 terminal.*
+
+- Choose **Open project** to load an existing JSON config, or **Create project** to start a new one.
+- Edit **Config file** and **Output directory**. Relative paths are resolved from the current directory. To create a config, its parent directory must already exist.
+- Select **Open workspace** or **Create and open**. If validation fails, correct the paths without leaving the launcher. **Cancel** or Esc exits without writing anything.
+- Only **Create and open** writes a starter config, and it refuses to replace an existing path. Neither action writes generated output; use **Generate** in the workspace for that.
+
+The workspace edits the same JSON used by `microgen generate`. To skip the launcher and open a known config directly:
 
 ```bash
 microgen tui --config examples/product-service.json --output ./out

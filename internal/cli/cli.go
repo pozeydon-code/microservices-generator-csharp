@@ -110,6 +110,10 @@ func runTUI(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%v\n", err)
 		return ExitError
 	}
+	return openWorkspace(service, plan, request, stderr)
+}
+
+func openWorkspace(service application.Service, plan application.GenerationPlan, request application.GenerateRequest, stderr io.Writer) int {
 	if err := runTUIProgram(plan, request, service.PlanGeneration, service.Generate, service.UpdateSolutionSettings, service.UpdateServiceSettings, service.UpdateEntitySettings, service.UpdateFieldSettings, service.UpdateValueObjectSettings, service.UpdateRelationshipSettings, service.TargetFrameworkSuggestions()); err != nil {
 		fmt.Fprintf(stderr, "%v\n", err)
 		return ExitError

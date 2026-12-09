@@ -41,11 +41,9 @@ The example creates `./out/ProductService/`, including the source and solution. 
 
 ## Terminal UI
 
-Open the same JSON in the terminal to inspect the solution tree, edit entities and fields, and preview the generation plan before writing output:
+Run `microgen` with no arguments in an interactive terminal. Choose **Open project** or **Create project**, then edit the config and output paths. The workspace lets you inspect the solution tree, edit entities and fields, and preview the plan before generating output.
 
-```bash
-microgen tui --config examples/product-service.json --output ./out
-```
+To open a known config directly, run `microgen tui --config examples/product-service.json --output ./out`.
 
 Child **Apply** updates the parent draft; parent **Save** writes the config. See the [terminal UI guide](docs/terminal-ui.md) for keyboard, mouse, and connection settings. Use a separate config when trying edits you do not want to keep.
 
@@ -53,6 +51,7 @@ Child **Apply** updates the parent draft; parent **Save** writes the config. See
 
 | Command | Use |
 | --- | --- |
+| `microgen` | Open the guided launcher when both stdin and stdout are terminals; otherwise print usage to stderr and exit 2. |
 | `microgen --help` | Show usage. |
 | `microgen version` | Print the release version, source commit, and build date. |
 | `microgen generate --config <path> --output <dir> [--force]` | Generate C# from an existing JSON file. |

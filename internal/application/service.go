@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,6 +48,7 @@ type TargetFrameworkSuggester interface {
 type Ports struct {
 	ConfigLoader     ConfigLoader
 	ConfigSaver      ConfigSaver
+	ConfigCreator    ConfigSaver // Publishes only if the destination does not exist.
 	ConfigValidator  ConfigValidator
 	Generator        Generator
 	OutputWriter     OutputWriter
@@ -358,22 +360,70 @@ func (s Service) TargetFrameworkSuggestions() []string {
 }
 
 func (s Service) CreateStarterConfig(path string) (ConfigSummary, error) {
-	if strings.TrimSpace(path) == "" {
-		return ConfigSummary{}, errors.New("config path is required")
-	}
-	if _, err := os.Stat(path); err == nil {
-		return ConfigSummary{}, fmt.Errorf("refusing to create starter config because %s already exists", path)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return ConfigSummary{}, fmt.Errorf("stat config: %w", err)
+	if err := checkStarterConfigPath(path); err != nil {
+		return ConfigSummary{}, err
 	}
 	cfg := starterConfig()
 	if err := s.ValidateConfig(cfg); err != nil {
 		return ConfigSummary{}, err
 	}
-	if err := s.SaveConfig(path, cfg); err != nil {
+	if err := s.publishStarterConfig(path, cfg); err != nil {
 		return ConfigSummary{}, err
 	}
 	return summarizeConfig(cfg), nil
+}
+
+// CreateStarterProject plans against the starter in memory before saving it.
+func (s Service) CreateStarterProject(request GenerateRequest) (GenerationPlan, error) {
+	if err := checkStarterConfigPath(request.ConfigPath); err != nil {
+		return GenerationPlan{}, err
+	}
+	parent, err := filepath.Abs(filepath.Dir(request.ConfigPath))
+	if err != nil {
+		return GenerationPlan{}, fmt.Errorf("resolve config parent: %w", err)
+	}
+	parent, err = filepath.EvalSymlinks(parent)
+	if err != nil {
+		return GenerationPlan{}, fmt.Errorf("resolve config parent: %w", err)
+	}
+
+	cfg := starterConfig()
+	plan, err := s.planGenerationFromConfig(request, cfg)
+	if err != nil {
+		return GenerationPlan{}, err
+	}
+	target := filepath.Join(parent, filepath.Base(request.ConfigPath))
+	if rel, err := filepath.Rel(target, plan.OutputDir); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return GenerationPlan{}, errors.New("output directory cannot be the starter config path or be inside it")
+	}
+	if err := s.publishStarterConfig(request.ConfigPath, cfg); err != nil {
+		return GenerationPlan{}, err
+	}
+	return plan, nil
+}
+
+func checkStarterConfigPath(path string) error {
+	if strings.TrimSpace(path) == "" {
+		return errors.New("config path is required")
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return starterConfigExistsError(path)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("stat config: %w", err)
+	}
+	return nil
+}
+
+func (s Service) publishStarterConfig(path string, cfg spec.Config) error {
+	err := s.ports.ConfigCreator.SaveConfig(path, cfg)
+	if errors.Is(err, os.ErrExist) {
+		return starterConfigExistsError(path)
+	}
+	return err
+}
+
+func starterConfigExistsError(path string) error {
+	return fmt.Errorf("refusing to create starter config because %s already exists", path)
 }
 
 func (s Service) PlanGeneration(request GenerateRequest) (GenerationPlan, error) {
@@ -1225,6 +1275,9 @@ func (ports Ports) withDefaults() Ports {
 	}
 	if ports.ConfigSaver == nil {
 		ports.ConfigSaver = configSaverFunc(configloader.SaveJSON)
+	}
+	if ports.ConfigCreator == nil {
+		ports.ConfigCreator = configSaverFunc(configloader.CreateJSON)
 	}
 	if ports.ConfigValidator == nil {
 		ports.ConfigValidator = specValidator{}
