@@ -1533,7 +1533,7 @@ func (ui *tviewUI) showValueObjectRulesManager(state *tviewValueObjectRulesEditS
 	context.SetText(fmt.Sprintf("[aqua]%s[white] / [yellow]%s[white] ([gray]%s[white])", state.serviceName, state.valueObject.Name, state.valueObject.Type))
 	form := tview.NewForm()
 	form.SetBorder(false)
-	form.SetFieldTextColor(colorTextPrimary).SetLabelColor(colorTitle).SetButtonTextColor(colorAccentText).SetButtonBackgroundColor(colorAccent)
+	form.SetFieldTextColor(colorTextPrimary).SetLabelColor(colorTitle).SetButtonTextColor(colorAccent).SetButtonBackgroundColor(colorPanel)
 	required := boolValue(state.validations.Required)
 	notEmpty := boolValue(state.validations.NotEmpty)
 	notDefault := boolValue(state.validations.NotDefault)
@@ -1600,8 +1600,8 @@ func (ui *tviewUI) showChildForm(form *tview.Form, header tview.Primitive, title
 	form.SetCancelFunc(ui.backFromEdit)
 	form.SetFieldTextColor(colorTextPrimary).
 		SetLabelColor(colorTitle).
-		SetButtonTextColor(colorAccentText).
-		SetButtonBackgroundColor(colorAccent)
+		SetButtonTextColor(colorAccent).
+		SetButtonBackgroundColor(colorPanel)
 	form.SetBorderPadding(0, 0, 1, 1)
 	configureEditButtons(form)
 	// Native form drawing scrolls to keep the focused control visible.
@@ -1638,10 +1638,9 @@ func (ui *tviewUI) showChildForm(form *tview.Form, header tview.Primitive, title
 	}
 	body.AddItem(form, 0, 1, true)
 	panel := tview.NewFrame(body).
-		SetBorders(1, 1, 1, 1, 1, 1).
+		SetBorders(0, 0, 0, 0, 1, 1).
 		AddText("Tab next  Ctrl+S Apply  Esc cancel", false, tview.AlignCenter, tcell.ColorGray)
-	panel.SetBorder(true).SetTitle(title).SetTitleAlign(tview.AlignLeft)
-	panel.SetBorderColor(colorAccent).SetTitleColor(colorTitle)
+	panel.SetBorder(false).SetTitle("").SetTitleAlign(tview.AlignLeft)
 	ui.editOpen = true
 	ui.modalFocus = nil
 	ui.modalFocusIndex = 0
@@ -1870,7 +1869,7 @@ type tviewManagerFooter struct {
 func managerFooter(shortcuts string, buttons []managerButton) *tviewManagerFooter {
 	form := tview.NewForm().SetHorizontal(true)
 	form.SetBorderPadding(0, 0, 0, 0)
-	form.SetButtonTextColor(colorAccentText).SetButtonBackgroundColor(colorAccent)
+	form.SetButtonTextColor(colorAccent).SetButtonBackgroundColor(colorPanel)
 	var save func()
 	for _, button := range buttons {
 		form.AddButton(button.label, button.run)
@@ -1891,7 +1890,7 @@ func (ui *tviewUI) showManagerModal(title string, header tview.Primitive, header
 		body.AddItem(header, 2, 0, false)
 	}
 	body.AddItem(manager, 0, 1, true).AddItem(footer.view, 3, 0, false)
-	panel := tview.NewFrame(body).SetBorders(1, 1, 1, 1, 1, 1)
+	panel := tview.NewFrame(body).SetBorders(1, 1, 0, 1, 1, 1)
 	panel.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
 		if ui.servicePickerReturnFocus != nil {
 			return action, nil
