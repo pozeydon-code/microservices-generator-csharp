@@ -1,14 +1,23 @@
 # Microgen terminal design
 
-Microgen helps developers model a solution, services, entities, and fields before reviewing planned files. The design question is whether moving model edits into a persistent workspace improves on the validated dashboard and its managers. Retaining today's interface is a valid outcome.
+## Current workspace
 
-## Proposed constraints (not extracted tokens)
+Microgen uses a TView terminal workspace to model a solution and review the files it will generate. The shipped layout uses a persistent **Solution tree**, a scrolling **Properties** pane, and compact view tabs. It follows the selected [tree + properties artboard](design/tui-workspace/01-workspace.html). The other [artboards](design/tui-workspace/design.json) are historical alternatives, not running implementations.
 
-- Use system monospace, one character grid, modest contrast between panes, a single cyan accent, and a labeled warning role. Selection, keyboard focus, and unsaved changes must remain distinguishable without color.
-- Treat 80×24 as a complete working view, not a compressed desktop. At 140×40, use room for more context, not more decoration. Put the active target and its next action first; keep shortcuts near that target.
-- Keep Simple and Enterprise explicit. Primitive fields belong to an entity; reusable value-object definitions belong to the service and are shown separately. Show connection presence only, never connection strings.
-- Preserve mouse and keyboard access, predictable focus, and explicit save/cancel outcomes. A model draft, a saved configuration, and a generation plan are different states. A save failure should retain the draft; a stale plan should not look ready.
+![Microgen workspace with the Product entity selected and its fields and value objects visible](docs/assets/microgen-tui.png)
 
-## Comparison
+The tree identifies the active service or entity. The properties pane shows Name, Type, and Class for entity fields, and lists reusable value objects separately. The workspace shows the current generation mode and whether a connection is configured, never its stored value. **Preview** shows planned files; **Result** shows what generation did. See the [terminal UI guide](docs/terminal-ui.md) for the current controls and a live Preview capture.
 
-See `design/tui-workspace/design.json`. The static baseline preserves the route rail, details, planned files, shortcuts, and the separate manager workflow. The selected direction is tree + properties (`design/tui-workspace/01-workspace.html`), implemented in TView. Nine compact view tabs sit above a full-height solution tree and a scrolling properties pane. The tree occupies 24 columns at 80×24 and 34 at 140×40, separated by a single divider. Canvas, tree, and chrome backgrounds use the selected artboard’s dark blue-green tokens. The mode is right-aligned, and the properties pane aligns Name, Type, and Class without implying an unsupported Required schema. Files occupy the main pane only on Preview. A fixed action row opens the real settings managers without relying on demo staging or global Save. Drafts belong to the active manager, separate from dashboard plan status. The other artboards remain alternatives and make no filesystem or network changes.
+### Interaction constraints
+
+- Make 80×24 usable with keyboard and mouse; at larger sizes, spend the extra space on context. Use one monospace grid, a single accent, and a labeled warning role. Focus, selection, and unsaved changes must not rely on color alone.
+- Keep context close to the active item. The action row opens the real managers; no prototype-only controls or global Save.
+- Keep the child form, parent draft, saved JSON, and generation plan distinct. Child Apply updates the parent draft; parent Save writes it. Cancel discards the child changes, a save failure should retain the draft, and a stale plan must not appear ready.
+
+## Proposed TUI-first launcher
+
+**Status: proposed; not implemented.** The current workspace still opens with `microgen tui --config <path> --output <dir>`.
+
+The proposal makes `microgen` alone the interactive entry point. Let the user **Open a project** or **Create a project**, choose the config and output location, then enter the same workspace. Preview and Generate remain explicit actions; opening the launcher does not modify the filesystem. An existing config must not be overwritten when creating a project.
+
+Keep explicit CLI commands and flags for automation and direct access. A non-interactive invocation should not start a TUI. Before implementation, settle how config and output paths are selected, the non-interactive usage and exit contract, and how cancellation returns control without leaving a partial project.

@@ -1,95 +1,39 @@
-# PLAN.md - microgen v0.9.0 y siguientes versiones
+# Roadmap de microgen
 
-## v0.9.0 - Connection String Configuration (ACTUAL)
+## Estado actual
 
-**Objetivo**: Permitir configurar el connection string de cada servicio desde el TUI.
+| Hito | Estado |
+| --- | --- |
+| [`v0.9.1`](https://github.com/pozeydon-code/microservices-generator-csharp/releases/tag/v0.9.1) | Publicado. Workspace TUI con árbol y propiedades, edición por teclado y mouse, preview, y mejoras de seguridad y estabilidad. |
+| `v0.10.0` | En preparación, sin tag. Ya están en `main` la renovación del README, las guías y capturas, los ejemplos de relaciones y el arreglo de compilación del modo `simple`. |
 
-### Cambios implementados:
+Los cambios incluidos en `v0.10.0` se registran en el [changelog](CHANGELOG.md). La [guía de relaciones](docs/relationships.md) distingue lo soportado hoy de los patrones alternativos: uno a muchos dentro del mismo servicio y entidad intermedia explícita, sin relaciones nativas uno a uno ni muchos a muchos.
 
-1. **Schema de configuración**
-   - Agregado campo `connectionString` a `Service` en `internal/spec/config.go`
-   - El campo es opcional (omitempty)
+## Próximo cambio propuesto: entrada principal por TUI
 
-2. **Generación de templates**
-   - Actualizados `appsettings.json` y `appsettings.Development.json` para usar `{{ .ConnectionString }}`
-   - Agregado campo `ConnectionString` a `ServiceView` en `internal/generator/view_builder.go`
+Que `microgen` sin argumentos abra, en una terminal interactiva, una pantalla para crear o abrir un proyecto y elegir su directorio de salida. Desde ahí se entra al workspace existente para editar, previsualizar y generar.
 
-3. **Capa de aplicación**
-   - Agregado `ConnectionString` a `ServiceNameSetting` en `internal/application/service.go`
-   - Agregado `ConnectionString` a `ServiceSummary` para persistencia
-   - Actualizada función `updatedServices` para preservar connection strings al renombrar
+- Conservar `microgen generate` y `microgen tui --config … --output …` para scripts, CI y acceso directo.
+- No iniciar una UI si la entrada o la salida no son interactivas. Definir el mensaje de ayuda y el código de salida antes de implementar.
+- No escribir archivos ni reemplazar una configuración existente por el solo hecho de abrir el selector. Mantener los mismos controles de guardado y generación.
 
-4. **TUI (Terminal User Interface)**
-   - Agregado `connectionStrings` y `connStringFields` a `servicesEditState`
-   - Agregada tecla `c` para editar el connection string del servicio seleccionado
-   - El connection string se muestra debajo del nombre del servicio
-   - Si no está configurado, muestra "(not set)"
-   - Actualizada función `saveServicesCmd` para guardar connection strings
-   - Actualizada función `startServicesEditing` para cargar connection strings existentes
+Este flujo figura en [DESIGN.md](DESIGN.md#proposed-tui-first-launcher). No está implementado ni comprometido para `v0.10.0`.
 
-5. **Tests**
-   - Actualizado test `TestModelUpdateEditsServicesAndSaves` para incluir la nueva tecla `c`
-   - Todos los tests pasan correctamente
+## Hitos posteriores
 
-### Uso:
+### v0.11.0 — Validación del código generado
 
-En el TUI, al editar servicios:
-- Presionar `c` sobre un servicio para editar su connection string
-- El connection string se guarda en el archivo de configuración JSON
-- Al regenerar, el connection string se inyecta en `appsettings.json`
+El CI ya genera, compila y prueba fixtures con .NET 8. Pendiente: hacer explícita la matriz de frameworks, modos y funcionalidades, con pruebas de compilación y de ejecución donde correspondan.
 
-### Ejemplo de configuración:
+### v0.12.0 — Gateway con JWT
 
-```json
-{
-  "services": [
-    {
-      "name": "ProductService",
-      "connectionString": "Server=localhost;Database=Products;Trusted_Connection=True;",
-      "entities": [...]
-    }
-  ]
-}
-```
+El gateway ya tiene routing con YARP. Pendiente: validación JWT y health checks propios del gateway, con pruebas de integración que cubran el acceso y el routing a los servicios downstream.
 
-### Estado: ✅ COMPLETADO
+### v1.0.0 — Release estable
 
----
+Validar instalación, actualización, escenarios de producción y documentación antes de declarar la versión estable.
 
-## Próximas versiones
+## Deudas técnicas separadas
 
-### v0.10.0 - Documentación de relaciones
-- Agregar sección de relaciones en README.md
-- Documentar one-to-one, one-to-many, many-to-many
-- Agregar ejemplos de configuración de relaciones
-
-### v0.11.0 - Validación CI del código generado
-- Pipeline CI que genera, compila y teste código generado
-- Validación en múltiples target frameworks
-- Matriz de cobertura de modos y features
-
-### v0.12.0 - Gateway funcional con JWT
-- Middleware de validación JWT en gateway
-- Routing a servicios downstream
-- Health checks del gateway
-- Tests de integración
-
-### v1.0.0 - Release estable
-- Todas las features anteriores integradas
-- Documentación completa
-- Pruebas de producción
-
----
-
-## Historial de versiones anteriores
-
-### v0.8.2 - Regeneración incremental selectiva ✅
-- Regenera solo archivos cuyo contenido cambió
-- Preserva ediciones manuales
-- Reporta conflictos sin sobrescribir
-
-### v0.8.1 - Foundation
-- Generador de microservicios .NET con Clean Architecture
-- CLI y TUI
-- CQRS con MediatR
-- Query shapes
+- El modo `simple` ya genera soluciones compilables en los casos cubiertos. El transporte del token de concurrencia para clientes de `update` y `delete` queda pendiente por separado: las respuestas actuales no exponen ese token.
+- Validar las pruebas SQL del scaffold en el entorno de CI o con una instancia de prueba, sin inferir su resultado de las pruebas unitarias y WebApi sin SQL.

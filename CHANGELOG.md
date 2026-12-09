@@ -2,28 +2,31 @@
 
 Release notes for `microgen`, the C#/.NET microservices generator.
 
-## [0.9.1] - Unreleased
-
-TUI UX improvements for better discoverability and ease of use.
+## [0.10.0] - Unreleased
 
 ### Added
 
-- **Mouse support**: Click to select items, double-click to activate, scroll wheel navigation in tables and lists
-- **Ctrl+S shortcut**: Save changes in all modal editors (Project, Services, Entities, Value Objects, Fields)
-- **Generation mode selector**: Editable field in Project editor to switch between simple/enterprise modes
-- **Connection string visibility**: Services list now shows connection strings with dedicated edit column
-- **Discoverable field editor**: Added visible "Fields" button in entity actions with contextual help explaining the difference between primitive fields and value objects
+- An illustrated quick start and separate guides for [configuration](docs/configuration.md), the [terminal workspace](docs/terminal-ui.md), [relationships](docs/relationships.md), and the [generated architecture](docs/generated-architecture.md).
+- A buildable [explicit junction entity example](examples/relationship-join-service.json) using two one-to-many mappings in the same service.
 
-### Technical Details
+### Fixed
 
-- Added mouse event handlers to sidebar and files table with proper action signatures
-- Updated project editor to include generation mode in SolutionSettings and ConfigSummary
-- Modified services manager to display connection strings in a separate column (Name, Connection, Actions)
-- Enhanced entities manager with visible "Fields" action button and contextual help text
-- Fixed config loader to accept connection string field in service schema
-- Updated tests to reflect new table column structure
+- Simple-mode generated solutions now build with direct CRUD services, current value-object validation, and mode-specific generated tests. The regression covers configurations with and without relationships and with one or multiple value objects. Enterprise output is unchanged for the comparison fixtures.
 
-## [0.8.2] - Unreleased
+## [0.9.1](https://github.com/pozeydon-code/microservices-generator-csharp/releases/tag/v0.9.1) - 2026-12-09
+
+### Added
+
+- A persistent solution tree and properties pane, contextual editing actions, and a generation preview with a file list.
+- Keyboard and mouse navigation, a generation-mode selector, and field and value-object editing from the workspace.
+
+### Fixed
+
+- Connection settings report presence only; the editor masks input and does not reveal the saved value.
+- Child editors apply changes to the parent draft; parent Save writes the config. Generation completion preserves focus in an active editor.
+- TUI dispatch tests wait until a simulated frame is presented and read a snapshot instead of racing the live screen buffer.
+
+## [0.8.2](https://github.com/pozeydon-code/microservices-generator-csharp/releases/tag/v0.8.2) - 2026-11-27
 
 - Regeneration updates only files whose generated content changed. The existing manifest is the per-file baseline; manual edits and unrelated files are preserved. Conflicting updates or deletions are rejected even with `--force`.
 
