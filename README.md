@@ -1,214 +1,91 @@
+<div align="center">
+
 # microgen
 
-`microgen` generates deterministic .NET CRUD microservice scaffolds from a strict JSON config. It is CLI-first, includes a simple terminal UI for guided edits, and writes Clean Architecture-style C# projects with ASP.NET Core, EF Core SQL Server, JWT Bearer auth, health checks, and test projects.
+**From a JSON model to a buildable .NET CRUD service.**
 
-## Quick Start
+Generate a Clean Architecture scaffold from the CLI or edit the same model in an interactive terminal workspace.
 
-Prerequisites: Go 1.22+ and a .NET SDK supported by your config (`net8.0`, `net9.0`, or `net10.0`).
+[![Release](https://img.shields.io/github/v/release/pozeydon-code/microservices-generator-csharp)](https://github.com/pozeydon-code/microservices-generator-csharp/releases) [![Go CI](https://github.com/pozeydon-code/microservices-generator-csharp/actions/workflows/go.yml/badge.svg?branch=main)](https://github.com/pozeydon-code/microservices-generator-csharp/actions/workflows/go.yml) [![License](https://img.shields.io/github/license/pozeydon-code/microservices-generator-csharp)](LICENSE)
 
-```bash
-git clone <repo-url>
-cd generator-microservices-go
-go test ./...
-go run ./cmd/microgen generate --config examples/product-service.json --output ./out
-dotnet build ./out/CommercePlatform.sln -warnaserror
-```
+[Quick start](#quick-start) · [Terminal UI](#terminal-ui) · [Documentation](#documentation) · [Releases](https://github.com/pozeydon-code/microservices-generator-csharp/releases)
 
-Run a generated WebApi by supplying normal .NET configuration values:
+</div>
 
-```bash
-ConnectionStrings__DefaultConnection='Server=localhost;Database=Products;TrustServerCertificate=True' \
-Authentication__Authority='https://issuer.example.com' \
-Authentication__Audience='ProductService' \
-  dotnet run --project ./out/src/ProductService/ProductService.WebApi/ProductService.WebApi.csproj
-```
+![The microgen terminal workspace with Product selected in the solution tree, its fields and value objects shown in the properties pane](docs/assets/microgen-tui.png)
 
-Use trusted certificates outside local development.
+*The terminal workspace running the [catalog example](examples/catalog-service.json). See the [generation preview](docs/terminal-ui.md#preview-before-generating) before writing files.*
 
-## Commands
+## What you get
 
-```bash
-microgen version
-microgen generate --config <path> --output <dir> [--force]
-microgen tui --config <path> --output <dir> [--force]
-microgen tui --new --config <path> --output <dir> [--force]
-```
-
-| Command | Use |
+| Start with | Get |
 | --- | --- |
-| `version` | Print release version, source commit, and build date. |
-| `generate` | Generate from an existing JSON config. |
-| `tui` | Open the terminal UI over the same generation core. |
-| `tui --new` | Create a starter config, then open the terminal UI. |
+| Services, entities, fields, and value objects in JSON | Repeatable C# scaffolds with ASP.NET Core, application and domain projects, and architecture tests. |
+| Relationships between entities in one service | EF Core SQL Server mappings, foreign keys, and navigation properties for [supported relationships](docs/relationships.md). |
+| An existing generated workspace | A preview of proposed changes and selective regeneration that refuses to overwrite conflicting manual edits. |
 
-Useful flags:
+## Quick start
 
-- `--config`: strict JSON config path.
-- `--output`: directory to create or replace with generated files.
-- `--force`: apply selective updates to existing `microgen` output. An unchanged generation needs no flag.
-- `--new`: create a starter config; refuses to overwrite an existing file.
+**Download:** Get the archive for your OS and architecture from the [latest release](https://github.com/pozeydon-code/microservices-generator-csharp/releases/latest). Linux and macOS use `.tar.gz`; Windows uses `.zip`. Check the archive against `checksums.txt`, extract it, add the directory containing `microgen` (`microgen.exe` on Windows) to `PATH`, and run `microgen version`. Go is not required for the release binary. See [release verification](RELEASE.md#github-actions-publication-order) for attestations and SBOMs.
+
+**Generate and build from source:** Use Go 1.22+ and a .NET SDK that can build .NET 8 projects. Run the following in a fresh checkout. If you downloaded the binary, replace `go run ./cmd/microgen` with `microgen`.
+
+```bash
+git clone https://github.com/pozeydon-code/microservices-generator-csharp.git
+cd microservices-generator-csharp
+go run ./cmd/microgen generate --config examples/product-service.json --output ./out
+dotnet build ./out/ProductService/ProductService.sln --nologo -warnaserror
+```
+
+The example creates `./out/ProductService/`, including the source and solution. Generation itself does not run `dotnet`, connect to a database, or install dependencies. To run the API with SQL Server and a JWT issuer, follow [Run a generated API](docs/generated-architecture.md#run-a-generated-api).
 
 ## Terminal UI
 
-The TUI edits the same config and uses the same generation engine as the CLI. Pick a service or entity in the **Solution tree** to inspect its saved properties and see its edit actions. The field table shows **Name**, **Type**, and **Class** (scalar or value object); reusable value objects are listed separately. Connection settings show presence only. Use the top tabs to change views. **Values** opens Value Objects and **Relations** opens Relationships. **Preview** has scrollable plan details and a separate file list; **Generate** runs generation and **Result** shows the outcome and any cleanup instructions.
+Open the same JSON in the terminal to inspect the solution tree, edit entities and fields, and preview the generation plan before writing output:
 
-Use Tab or Shift+Tab to move focus, Left/Right on tabs and action rows, Up/Down or `j`/`k` in the tree and scrollable panes, Enter to activate, and `q` or Ctrl+C to quit. Click a tab to switch views. Click an edit action or button to focus it, then double-click or press Enter to activate it. Scroll over the pane or form you want to move through. From **Overview**, `e` opens the editor for the current selection; `f` opens the selected entity's fields from **Overview** or **Entities**. On the other editable views, `e` opens that view's editor; **Entities**, **Value Objects**, and **Relationships** start with the service selected in the tree. Use `r` to refresh and `g` to open **Generate** (press it again to run, subject to plan and output checks).
-
-In a child editor (including validation Rules), **Apply** or Ctrl+S updates the parent draft without writing the config. Esc or **Cancel** discards the child changes and returns to the parent. Use **Save** or Ctrl+S in the active manager to persist its draft. The dashboard shows the saved model; it does not stage or persist a separate global draft.
-
-In **Project → Generation mode**, choose `simple` for compact CRUD or `enterprise` for the layered scaffold. In **Entities**, use **Fields** on a saved entity to add primitive properties such as `string`, `int`, or `Guid`. Use **Value Objects** for reusable validated types. **Delete** is a separate action.
-
-In **Services**, open a row’s **Connection** cell to replace its connection string. The editor masks text and does not display the stored value. Apply an empty field to clear it, or press Esc to leave it unchanged; then use the parent **Save** to persist. `microgen.json` and generated `appsettings*.json` still support plaintext connection strings and are not secret stores. For real credentials, use the runtime `ConnectionStrings__DefaultConnection` environment variable instead.
-
-## Generated Architecture
-
-For each service, `microgen` emits Domain, Application, Infrastructure, WebApi, and architecture-test projects.
-
-```mermaid
-flowchart LR
-  Domain["{Service}.Domain<br/>Primitives<br/>ValueObjects<br/>Entities"]
-  Application["{Service}.Application<br/>Features<br/>DTOs<br/>Repository ports<br/>Validation"]
-  Infrastructure["{Service}.Infrastructure<br/>EF configs<br/>Repositories<br/>UnitOfWork<br/>Readiness"]
-  WebApi["{Service}.WebApi<br/>Controllers<br/>Auth<br/>Health<br/>Composition root"]
-  Tests["{Service}.Architecture.Tests<br/>Boundary checks"]
-
-  Application --> Domain
-  Infrastructure --> Application
-  Infrastructure --> Domain
-  WebApi --> Application
-  WebApi --> Infrastructure
-  Tests -. verifies .-> Domain
-  Tests -. verifies .-> Application
-  Tests -. verifies .-> Infrastructure
-  Tests -. verifies .-> WebApi
+```bash
+microgen tui --config examples/product-service.json --output ./out
 ```
 
-CRUD operations are generated as Application feature slices. Infrastructure owns EF Core SQL Server details, including rowversion concurrency mapping. WebApi is the executable composition root and wires controllers, auth, health checks, ProblemDetails, OpenTelemetry, Infrastructure, and startup guards.
+Child **Apply** updates the parent draft; parent **Save** writes the config. See the [terminal UI guide](docs/terminal-ui.md) for keyboard, mouse, and connection settings. Use a separate config when trying edits you do not want to keep.
 
-## Generation Modes
+## Commands
 
-`microgen` supports two generation modes controlled by the `mode` field in your config:
+| Command | Use |
+| --- | --- |
+| `microgen --help` | Show usage. |
+| `microgen version` | Print the release version, source commit, and build date. |
+| `microgen generate --config <path> --output <dir> [--force]` | Generate C# from an existing JSON file. |
+| `microgen tui --config <path> --output <dir> [--force]` | Open an existing config in the terminal workspace. |
+| `microgen tui --new --config <path> --output <dir> [--force]` | Create a starter config and open it in the terminal. It refuses to overwrite an existing config. |
 
-### Enterprise Mode (default)
-Full Clean Architecture with CQRS, MediatR, and EntitySnapshot pattern. Recommended for production systems requiring audit trails and complex business logic.
+## Safe regeneration
 
-```json
-{
-  "generation": {
-    "mode": "enterprise"
-  }
-}
-```
+- The generator validates strict JSON before writing output. It publishes generated files through staging rather than writing over the target file by file.
+- A manifest at `.microgen/manifest.json` tracks generated files. A no-op regeneration does not need `--force` and preserves manual and untracked files.
+- `--force` authorizes updates to verified generated output; it does not authorize arbitrary directory replacement. If a changed or removed generated file has manual edits, or a new path collides with an untracked file, generation reports the conflict without overwriting it.
+- Use a trusted output parent directory. Generation is not a security sandbox. Config files and generated `appsettings*.json` are not secret stores.
 
-### Simple Mode
-Direct handlers without CQRS, no MediatR, and no EntitySnapshot. Ideal for prototypes, internal tools, or services with straightforward CRUD operations.
+## Generation modes
 
-```json
-{
-  "generation": {
-    "mode": "simple"
-  }
-}
-```
+Use the default **`enterprise`** mode for the quick start and relationship examples. It generates CQRS feature slices with MediatR.
 
-**Differences:**
+**`simple`** is intended to generate direct CRUD services. Current simple output can fail to compile with missing generated application types (`CS0246`), even without relationships. Use `enterprise` if you need a verified build.
 
-| Aspect | Enterprise | Simple |
-|--------|------------|--------|
-| Handlers | CQRS with MediatR | Direct service methods |
-| DTOs | EntitySnapshot wrapper | Plain DTOs |
-| Repository | Complex with diagnostics | Simplified |
-| Code volume | ~70 files per service | ~60 files per service |
+## Documentation
 
-## Minimal Config
+| I want to… | Go to |
+| --- | --- |
+| Write my first JSON model | [Configuration example](docs/configuration.md) |
+| Edit the model and preview output interactively | [Terminal UI guide](docs/terminal-ui.md) |
+| Model an association between entities | [Entity relationships](docs/relationships.md) |
+| Understand the generated layers or run the API | [Generated architecture](docs/generated-architecture.md) |
+| Verify a release or prepare packaging metadata | [Release contract](RELEASE.md) |
+| See what changed or what's planned | [Changelog](CHANGELOG.md) · [Roadmap](PLAN.md) |
 
-```json
-{
-  "schemaVersion": 1,
-  "generation": {
-    "targetFramework": "net8.0",
-    "enableValueObjectPreflight": false
-  },
-  "solution": {
-    "name": "CommercePlatform"
-  },
-  "services": [
-    {
-      "name": "ProductService",
-      "valueObjects": [
-        {
-          "name": "ProductName",
-          "type": "string",
-          "validations": {
-            "required": true,
-            "minLength": 3,
-            "maxLength": 100,
-            "validExample": "Product Prime",
-            "invalidExample": "***"
-          }
-        }
-      ],
-      "entities": [
-        {
-          "name": "Product",
-          "fields": [
-            { "name": "Id", "type": "Guid" },
-            { "name": "Name", "type": "ProductName" },
-            { "name": "Price", "type": "decimal" }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
+## Current limitations
 
-Each entity needs exactly one `Id` field of type `Guid`. Supported scalar field types are `bool`, `DateTime`, `decimal`, `double`, `Guid`, `int`, `long`, and `string`. Value Objects can wrap supported scalar types and provide basic validation rules.
-
-## Safety Guarantees
-
-- Generation does not run `dotnet`, NuGet, shell commands, migrations, package installation, or database commands.
-- Config validation rejects unknown fields, duplicate names, invalid identifiers, invalid paths, unsupported target frameworks, and invalid entity identity fields before output is created.
-- Output is published through a private staging directory with deterministic ordering and formatting.
-- Regeneration uses `.microgen/manifest.json` to compare the prior and new generated content. Files with unchanged generated content are left alone, including manually edited files. Untracked files are preserved.
-- If a file needs to change or be deleted but has manual edits, or a new generated path collides with an untracked file, generation reports a conflict before publishing. `--force` authorizes changes only to verified generated files; it never bypasses these checks.
-- Generated CRUD routes require JWT Bearer authorization; no production signing secret is generated.
-- Generated dependency versions are centralized in `Directory.Packages.props` and controlled by `internal/generator/policy/dependency-policy.json`.
-
-`microgen` protects normal local generation from accidental overwrites and misleading symlink paths. It is not a security sandbox against a malicious same-user process mutating the filesystem concurrently; generate into a trusted parent directory.
-
-## Generated Output Notes
-
-- Auth: WebApi reads `Authentication:Authority` and `Authentication:Audience`, including environment variables such as `Authentication__Authority` and `Authentication__Audience`.
-- Health: `/health/live` stays lightweight. `/health/ready` checks SQL connectivity and generated EF model smoke queries; external failure responses stay generic.
-- EF and SQL: Infrastructure uses EF Core SQL Server, bounded retries/timeouts, repositories, UnitOfWork, and shadow rowversion concurrency.
-- Migrations: generated Infrastructure includes EF design-time support. For local development, run:
-
-  ```bash
-  dotnet ef migrations add InitialCreate --project ./out/src/ProductService/ProductService.Infrastructure --startup-project ./out/src/ProductService/ProductService.Infrastructure
-  dotnet ef database update --project ./out/src/ProductService/ProductService.Infrastructure --startup-project ./out/src/ProductService/ProductService.Infrastructure
-  ```
-
-  Production or shared deployments should use your team's reviewed migration process.
-- OpenTelemetry: generated WebApi emits vendor-neutral traces and metrics. Configure an OTLP collector with `OTEL_EXPORTER_OTLP_ENDPOINT` or explicitly disable the SDK when telemetry is not used.
-
-## Releases
-
-Release builds publish platform archives, checksums, SPDX SBOMs, and GitHub artifact attestations from version tags. See [`RELEASE.md`](RELEASE.md) for release validation, artifact names, package metadata handoff, and repository requirements.
-
-### v0.4.1 hardening scope
-
-v0.4.1 is a defensive hardening release. It refreshes release guidance, adds compile validation for the existing relationship fixture, and clarifies TUI generation status without expanding generated-project semantics.
-
-- It does not add one-to-one relationship support.
-- It does not add many-to-many relationship support.
-- It does not add cross-service relationship support.
-
-## Current Limitations
-
-- JSON is the only input format.
-- Relationships remain scoped to existing single-service one-to-many/many-to-one navigation support.
-- Nested or composed Value Objects are not supported yet.
-- Docker files and vendor-specific telemetry exporters are not generated.
-- Request idempotency keys or operation IDs are not generated; add them at the API/application edge when mutation retries must be unambiguous.
-- Production database migration rollout, backup, review, and rollback/fix-forward policy remains a team process, not generated code.
+- JSON is the only input format. Nested or composed value objects are not supported.
+- Relationship edges are scoped to one service. See the [support table](docs/relationships.md) for one-to-one and many-to-many limitations.
+- Docker files, vendor-specific telemetry exporters, and request idempotency keys are not generated.
+- Deployment, credential management, and production database migration review remain your responsibility.

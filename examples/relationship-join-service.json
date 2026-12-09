@@ -1,0 +1,55 @@
+{
+  "solution": {
+    "name": "EnrollmentService",
+    "description": "Model enrollment with an explicit StudentCourse entity and two one-to-many relationships."
+  },
+  "services": [
+    {
+      "name": "EnrollmentService",
+      "entities": [
+        {
+          "name": "Student",
+          "fields": [
+            { "name": "Id", "type": "Guid" },
+            { "name": "Name", "type": "string" }
+          ]
+        },
+        {
+          "name": "Course",
+          "fields": [
+            { "name": "Id", "type": "Guid" },
+            { "name": "Title", "type": "string" }
+          ]
+        },
+        {
+          "name": "StudentCourse",
+          "fields": [
+            { "name": "Id", "type": "Guid" }
+          ]
+        }
+      ],
+      "relationships": [
+        {
+          "name": "StudentEnrollments",
+          "multiplicity": "one-to-many",
+          "principalEntity": "Student",
+          "dependentEntity": "StudentCourse",
+          "foreignKeyName": "StudentId",
+          "required": true,
+          "principalNavigation": "Enrollments",
+          "dependentNavigation": "Student"
+        },
+        {
+          "name": "CourseEnrollments",
+          "multiplicity": "one-to-many",
+          "principalEntity": "Course",
+          "dependentEntity": "StudentCourse",
+          "foreignKeyName": "CourseId",
+          "required": true,
+          "principalNavigation": "Enrollments",
+          "dependentNavigation": "Course"
+        }
+      ]
+    }
+  ]
+}
