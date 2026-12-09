@@ -2,7 +2,13 @@
 
 Release notes for `microgen`, the C#/.NET microservices generator.
 
-## [0.10.0] - Unreleased
+## [0.10.1] - Unreleased
+
+### Added
+
+- **Guided TUI startup**: `microgen` with no arguments and an interactive terminal opens a launcher with **Open project** and **Create project** actions, editable config and output paths. Create writes a starter config atomically (hard link) only after explicit confirmation and refuses to replace an existing path or dangling symlink. Cancel and validation failures write nothing. Explicit CLI commands, `--help`, and non-interactive usage remain unchanged.
+
+## [0.10.0](https://github.com/pozeydon-code/microservices-generator-csharp/releases/tag/v0.10.0) - 2026-12-09
 
 ### Added
 
