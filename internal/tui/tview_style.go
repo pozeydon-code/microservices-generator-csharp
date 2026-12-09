@@ -8,19 +8,19 @@ import (
 // Centralized palette for consistent modal and workspace styling.
 // Derived from the selected artboard; intentionally avoids scattered color literals.
 var (
-	colorCanvas       = tcell.ColorDarkSlateGray
-	colorRail         = tcell.ColorDefault
-	colorPanel        = tcell.ColorDefault
-	colorAccent       = tcell.ColorTeal
-	colorAccentText   = tcell.ColorBlack
-	colorBorder       = tcell.ColorTeal
-	colorTitle        = tcell.ColorLightCyan
-	colorTextPrimary  = tcell.ColorWhite
+	colorCanvas        = tcell.ColorDarkSlateGray
+	colorRail          = tcell.ColorDefault
+	colorPanel         = tcell.ColorDefault
+	colorAccent        = tcell.ColorTeal
+	colorAccentText    = tcell.ColorBlack
+	colorBorder        = tcell.ColorTeal
+	colorTitle         = tcell.ColorLightCyan
+	colorTextPrimary   = tcell.ColorWhite
 	colorTextSecondary = tcell.ColorGray
-	colorTextMuted    = tcell.ColorGray
-	colorWarning      = tcell.ColorYellow
-	colorButtonBg     = tcell.ColorTeal
-	colorButtonText   = tcell.ColorBlack
+	colorTextMuted     = tcell.ColorGray
+	colorWarning       = tcell.ColorYellow
+	colorButtonBg      = tcell.ColorTeal
+	colorButtonText    = tcell.ColorBlack
 )
 
 // applyPanelStyle sets consistent border and title styling for modals and panels.
