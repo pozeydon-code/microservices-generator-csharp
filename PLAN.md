@@ -4,20 +4,17 @@
 
 | Hito | Estado |
 | --- | --- |
+| [`v0.10.1`](https://github.com/pozeydon-code/microservices-generator-csharp/releases/tag/v0.10.1) | Publicado. Guided TUI launcher: `microgen` sin argumentos abre un launcher interactivo para crear o abrir proyectos, con paths editables y confirmación explícita. |
+| [`v0.10.0`](https://github.com/pozeydon-code/microservices-generator-csharp/releases/tag/v0.10.0) | Publicado. Renovación del README, guías ilustradas, ejemplos de relaciones y arreglo de compilación del modo `simple`. |
 | [`v0.9.1`](https://github.com/pozeydon-code/microservices-generator-csharp/releases/tag/v0.9.1) | Publicado. Workspace TUI con árbol y propiedades, edición por teclado y mouse, preview, y mejoras de seguridad y estabilidad. |
-| `v0.10.0` | En preparación, sin tag. Ya están en `main` la renovación del README, las guías y capturas, los ejemplos de relaciones y el arreglo de compilación del modo `simple`. |
 
 Los cambios incluidos en `v0.10.0` se registran en el [changelog](CHANGELOG.md). La [guía de relaciones](docs/relationships.md) distingue lo soportado hoy de los patrones alternativos: uno a muchos dentro del mismo servicio y entidad intermedia explícita, sin relaciones nativas uno a uno ni muchos a muchos.
 
-## Próximo cambio propuesto: entrada principal por TUI
+## Entrada principal por TUI
 
-Que `microgen` sin argumentos abra, en una terminal interactiva, una pantalla para crear o abrir un proyecto y elegir su directorio de salida. Desde ahí se entra al workspace existente para editar, previsualizar y generar.
+**Implementado en v0.10.1.** `microgen` sin argumentos y con terminal interactiva abre un launcher guiado con acciones **Open project** y **Create project**, paths editables, y confirmación explícita antes de escribir. Crear escribe un starter config atómicamente (hard link) solo tras confirmación explícita y rechaza reemplazar paths existentes o symlinks dangling. Cancelar y fallos de validación no escriben nada.
 
-- Conservar `microgen generate` y `microgen tui --config … --output …` para scripts, CI y acceso directo.
-- No iniciar una UI si la entrada o la salida no son interactivas. Definir el mensaje de ayuda y el código de salida antes de implementar.
-- No escribir archivos ni reemplazar una configuración existente por el solo hecho de abrir el selector. Mantener los mismos controles de guardado y generación.
-
-Este flujo figura en [DESIGN.md](DESIGN.md#proposed-tui-first-launcher). No está implementado ni comprometido para `v0.10.0`.
+Comandos CLI explícitos, `--help`, y uso no interactivo permanecen sin cambios. El workspace TUI existente (`microgen tui --config … --output …`) sigue disponible para edición, preview y generación.
 
 ## Hitos posteriores
 

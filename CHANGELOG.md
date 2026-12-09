@@ -2,7 +2,7 @@
 
 Release notes for `microgen`, the C#/.NET microservices generator.
 
-## [0.10.1] - Unreleased
+## [0.10.1](https://github.com/pozeydon-code/microservices-generator-csharp/releases/tag/v0.10.1) - 2026-12-09
 
 ### Added
 

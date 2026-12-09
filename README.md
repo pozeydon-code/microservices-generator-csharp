@@ -26,9 +26,27 @@ Generate a Clean Architecture scaffold from the CLI or edit the same model in an
 
 ## Quick start
 
-**Download:** Get the archive for your OS and architecture from the [latest release](https://github.com/pozeydon-code/microservices-generator-csharp/releases/latest). Linux and macOS use `.tar.gz`; Windows uses `.zip`. Check the archive against `checksums.txt`, extract it, add the directory containing `microgen` (`microgen.exe` on Windows) to `PATH`, and run `microgen version`. Go is not required for the release binary. See [release verification](RELEASE.md#github-actions-publication-order) for attestations and SBOMs.
+**1. Download:** Get the archive for your OS and architecture from the [latest release](https://github.com/pozeydon-code/microservices-generator-csharp/releases/latest). Linux and macOS use `.tar.gz`; Windows uses `.zip`. Check the archive against `checksums.txt`, extract it, and add the directory containing `microgen` (`microgen.exe` on Windows) to `PATH`. Go is not required for the release binary. See [release verification](RELEASE.md#github-actions-publication-order) for attestations and SBOMs.
 
-**Generate and build from source:** Use Go 1.22+ and a .NET SDK that can build .NET 8 projects. Run the following in a fresh checkout. If you downloaded the binary, replace `go run ./cmd/microgen` with `microgen`.
+**2. Launch the guided TUI:**
+
+```bash
+microgen
+```
+
+This opens the launcher when both stdin and stdout are terminals. Choose **Open project** or **Create project**, set the config and output paths, then enter the workspace to edit, preview, and generate.
+
+**3. Build the generated output:**
+
+After generating, build the C# solution with a .NET SDK that can build .NET 8 projects:
+
+```bash
+dotnet build ./out/ProductService/ProductService.sln --nologo -warnaserror
+```
+
+Generation itself does not run `dotnet`, connect to a database, or install dependencies. To run the API with SQL Server and a JWT issuer, follow [Run a generated API](docs/generated-architecture.md#run-a-generated-api).
+
+**Build from source.** Requires Go 1.22+ and a .NET SDK. Clone the repository and run:
 
 ```bash
 git clone https://github.com/pozeydon-code/microservices-generator-csharp.git
@@ -37,7 +55,7 @@ go run ./cmd/microgen generate --config examples/product-service.json --output .
 dotnet build ./out/ProductService/ProductService.sln --nologo -warnaserror
 ```
 
-The example creates `./out/ProductService/`, including the source and solution. Generation itself does not run `dotnet`, connect to a database, or install dependencies. To run the API with SQL Server and a JWT issuer, follow [Run a generated API](docs/generated-architecture.md#run-a-generated-api).
+Replace `go run ./cmd/microgen` with `microgen` if you have the binary.
 
 ## Terminal UI
 
