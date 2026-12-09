@@ -133,7 +133,7 @@ func TestServicePlanGenerationDerivesStarterReadinessHints(t *testing.T) {
 
 func TestServiceCreateStarterConfigSavesValidMinimalConfig(t *testing.T) {
 	saver := &fakeConfigSaver{}
-	service := NewService(Ports{ConfigSaver: saver, ConfigValidator: specValidator{}})
+	service := NewService(Ports{ConfigCreator: saver, ConfigValidator: specValidator{}})
 	path := filepath.Join(t.TempDir(), "microgen.json")
 
 	summary, err := service.CreateStarterConfig(path)
@@ -165,7 +165,7 @@ func TestServiceCreateStarterConfigRefusesExistingFile(t *testing.T) {
 		t.Fatalf("write existing config: %v", err)
 	}
 	saver := &fakeConfigSaver{}
-	service := NewService(Ports{ConfigSaver: saver, ConfigValidator: specValidator{}})
+	service := NewService(Ports{ConfigCreator: saver, ConfigValidator: specValidator{}})
 
 	_, err := service.CreateStarterConfig(path)
 

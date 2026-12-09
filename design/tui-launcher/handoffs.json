@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-inline-paths.html",
+  "handoffs": {
+    "01-inline-paths.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-09T06:31:44.113Z",
+      "startedAt": "2026-12-09T06:32:11.224Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/guided-tui-startup.md",
+      "note": "Implementing the native one-screen launcher and preserving non-interactive CLI behavior."
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "title": "Microgen guided startup",
+  "brief": "Open or create a project with editable local config and output paths, then enter the existing terminal workspace. The launcher must also work at 80\u00d724.",
+  "feature": "odd/tasks/guided-tui-startup.md",
+  "artboards": [
+    {
+      "file": "01-inline-paths.html",
+      "title": "Inline paths",
+      "tradeoff": "One step and both paths visible; no recent projects or browser.",
+      "width": 960,
+      "height": 552
+    },
+    {
+      "file": "02-choose-then-paths.html",
+      "title": "Choose, then enter paths",
+      "tradeoff": "Fewer initial controls; one extra step.",
+      "width": 960,
+      "height": 552
+    },
+    {
+      "file": "03-split-context.html",
+      "title": "Project action rail",
+      "tradeoff": "More room for guidance on wide terminals; stacks on narrow terminals.",
+      "width": 960,
+      "height": 552
+    }
+  ]
+}

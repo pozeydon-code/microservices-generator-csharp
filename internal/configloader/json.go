@@ -35,6 +35,15 @@ func LoadJSON(path string) (spec.Config, error) {
 }
 
 func SaveJSON(path string, cfg spec.Config) error {
+	return saveJSON(path, cfg, false)
+}
+
+// CreateJSON publishes a complete config only if path does not already exist.
+func CreateJSON(path string, cfg spec.Config) error {
+	return saveJSON(path, cfg, true)
+}
+
+func saveJSON(path string, cfg spec.Config, create bool) error {
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
@@ -48,10 +57,12 @@ func SaveJSON(path string, cfg spec.Config) error {
 	dir := filepath.Dir(path)
 	base := filepath.Base(path)
 	mode := os.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("stat config: %w", err)
+	if !create {
+		if info, err := os.Stat(path); err == nil {
+			mode = info.Mode().Perm()
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("stat config: %w", err)
+		}
 	}
 	tmp, err := os.CreateTemp(dir, base+".tmp-*")
 	if err != nil {
@@ -82,10 +93,18 @@ func SaveJSON(path string, cfg spec.Config) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close temp config: %w", err)
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		return fmt.Errorf("replace config: %w", err)
+	if create {
+		// A hard link publishes the staged file atomically without replacing
+		// any existing directory entry, including a dangling symlink.
+		if err := os.Link(tmpPath, path); err != nil {
+			return fmt.Errorf("publish starter config: %w", err)
+		}
+	} else {
+		if err := os.Rename(tmpPath, path); err != nil {
+			return fmt.Errorf("replace config: %w", err)
+		}
+		cleanup = false
 	}
-	cleanup = false
 	if dirFile, err := os.Open(dir); err == nil {
 		_ = dirFile.Sync()
 		_ = dirFile.Close()
