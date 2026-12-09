@@ -38,7 +38,7 @@ func TestTViewGenerationKeepsEditorFocus(t *testing.T) {
 			})
 			completed := make(chan func(), 1)
 			ui.queueUpdateDraw = func(update func()) { completed <- update }
-			screen := tcell.NewSimulationScreen("")
+			screen := newTViewTestScreen()
 			send := runTViewTest(t, ui, 80, 24, screen)
 			send(tviewRune('g'), tviewRune('g'), tviewKey(tcell.KeyEscape))
 			send(tviewKey(tcell.KeyTAB), tviewKey(tcell.KeyTAB), tviewKey(tcell.KeyTAB))

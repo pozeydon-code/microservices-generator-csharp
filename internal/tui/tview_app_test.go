@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,11 +12,51 @@ import (
 	"github.com/rivo/tview"
 )
 
+// tcell's simulation exposes its live front buffer. Serialize presentation
+// with snapshots, and acknowledge a frame only after Show has presented it.
+type tviewTestScreen struct {
+	tcell.SimulationScreen
+	mu        sync.Mutex
+	afterShow func()
+}
+
+func newTViewTestScreen() *tviewTestScreen {
+	return &tviewTestScreen{SimulationScreen: tcell.NewSimulationScreen("")}
+}
+
+func (s *tviewTestScreen) Show() {
+	s.mu.Lock()
+	s.SimulationScreen.Show()
+	s.mu.Unlock()
+	if s.afterShow != nil {
+		s.afterShow()
+	}
+}
+
+func (s *tviewTestScreen) Sync() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.SimulationScreen.Sync()
+}
+
+func (s *tviewTestScreen) GetContents() ([]tcell.SimCell, int, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cells, width, height := s.SimulationScreen.GetContents()
+	snapshot := make([]tcell.SimCell, len(cells))
+	for i, cell := range cells {
+		cell.Bytes = append([]byte(nil), cell.Bytes...)
+		cell.Runes = append([]rune(nil), cell.Runes...)
+		snapshot[i] = cell
+	}
+	return snapshot, width, height
+}
+
 // Dispatch through Application.Run, including tview's mouse action translation
 // and focused-primitive routing. The sentinel drains earlier queued events.
-func runTViewTest(t *testing.T, ui *tviewUI, width, height int, screens ...tcell.SimulationScreen) func(...tcell.Event) {
+func runTViewTest(t *testing.T, ui *tviewUI, width, height int, screens ...*tviewTestScreen) func(...tcell.Event) {
 	t.Helper()
-	screen := tcell.NewSimulationScreen("")
+	screen := newTViewTestScreen()
 	if len(screens) > 0 {
 		screen = screens[0]
 	}
@@ -23,7 +64,7 @@ func runTViewTest(t *testing.T, ui *tviewUI, width, height int, screens ...tcell
 	screen.SetSize(width, height)
 	ready, drained := make(chan struct{}, 1), make(chan struct{}, 1)
 	drainAfterDraw := false
-	ui.app.SetAfterDrawFunc(func(tcell.Screen) {
+	screen.afterShow = func() {
 		if drainAfterDraw {
 			drainAfterDraw = false
 			drained <- struct{}{}
@@ -32,7 +73,7 @@ func runTViewTest(t *testing.T, ui *tviewUI, width, height int, screens ...tcell
 		case ready <- struct{}{}:
 		default:
 		}
-	})
+	}
 	capture := ui.app.GetInputCapture()
 	ui.app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyF12 {
@@ -167,7 +208,7 @@ func TestTViewDispatchConnectionMask(t *testing.T) {
 			return application.UpdateServiceSettingsResult{}, nil
 		})
 	ui.open(tviewScreenServices)
-	screen := tcell.NewSimulationScreen("")
+	screen := newTViewTestScreen()
 	send := runTViewTest(t, ui, 60, 16, screen)
 	send(tviewRune('e'))
 	manager := ui.app.GetFocus().(*tview.Table)
@@ -381,7 +422,7 @@ func TestTViewDispatchWorkspace(t *testing.T) {
 					saves = append(saves, settings)
 					return application.UpdateFieldSettingsResult{Plan: plan}, nil
 				})
-			screen := tcell.NewSimulationScreen("")
+			screen := newTViewTestScreen()
 			send := runTViewTest(t, ui, size[0], size[1], screen)
 			contents := func() string {
 				cells, width, _ := screen.GetContents()

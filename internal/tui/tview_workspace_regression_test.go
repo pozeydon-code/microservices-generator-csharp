@@ -4,12 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gdamore/tcell/v2"
 	"github.com/pozeydon-code/microservices-generator-csharp/internal/application"
 )
 
 func TestTViewResultShowsCleanupWarning(t *testing.T) {
-	screen := tcell.NewSimulationScreen("")
+	screen := newTViewTestScreen()
 	plan := application.GenerationPlan{Config: application.ConfigSummary{SolutionName: "Commerce"}, FileCount: 150}
 	ui := newTViewUI(plan, application.GenerateRequest{}, nil, nil)
 	send := runTViewTest(t, ui, 140, 40, screen)
@@ -32,7 +31,7 @@ func TestTViewResultShowsCleanupWarning(t *testing.T) {
 }
 
 func TestTViewOverviewShowsStarterReadinessHint(t *testing.T) {
-	screen := tcell.NewSimulationScreen("")
+	screen := newTViewTestScreen()
 	const hint = "Rename the starter entity and add domain fields."
 	plan := application.GenerationPlan{
 		Config: application.ConfigSummary{

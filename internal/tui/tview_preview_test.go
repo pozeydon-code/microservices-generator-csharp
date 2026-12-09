@@ -26,7 +26,7 @@ func previewScreenText(screen tcell.SimulationScreen) string {
 }
 
 func TestTViewPreviewShowsRefreshError(t *testing.T) {
-	screen := tcell.NewSimulationScreen("")
+	screen := newTViewTestScreen()
 	const reason = "config.json: invalid JSON after external edit"
 	plan := application.GenerationPlan{Config: application.ConfigSummary{SolutionName: "Commerce"}}
 	ui := newTViewUI(plan, application.GenerateRequest{}, func(application.GenerateRequest) (application.GenerationPlan, error) {
@@ -43,7 +43,7 @@ func TestTViewPreviewShowsRefreshError(t *testing.T) {
 }
 
 func TestTViewPreviewScrollsLongRefreshErrorAtNarrowWidth(t *testing.T) {
-	screen := tcell.NewSimulationScreen("")
+	screen := newTViewTestScreen()
 	const remedy = "Fix the invalid field and refresh."
 	ui := newTViewUI(application.GenerationPlan{}, application.GenerateRequest{}, func(application.GenerateRequest) (application.GenerationPlan, error) {
 		return application.GenerationPlan{}, errors.New(strings.TrimSpace(strings.Repeat("validation issue reported by the planner ", 8)) + "\n" + remedy)
